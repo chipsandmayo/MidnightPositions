@@ -17,6 +17,8 @@ android {
         targetSdk = 34
         versionCode = ciVersionCode
         versionName = "1.0.$ciVersionCode"
+        // phones only (keeps the bundled OCR model small)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
