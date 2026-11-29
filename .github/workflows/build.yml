@@ -39,16 +39,17 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           else
-            echo "::warning::No KEYSTORE_BASE64 secret – APK will be debug-signed"
+            echo "::warning::No KEYSTORE_BASE64 secret – APK will be debug-signed (in-app updates won't install over it)"
           fi
 
       - name: Build release APK
         env:
           VERSION_CODE: ${{ github.run_number }}
           SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          # Only KEYSTORE_BASE64 is required; the others default to the values the app's key was made with.
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD || 'midnightpositions' }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS || 'midnight' }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD || 'midnightpositions' }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease

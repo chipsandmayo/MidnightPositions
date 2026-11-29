@@ -32,4 +32,4 @@ Allow **Notifications**, **Location → "Allow all the time"** and **Alarms & re
 
 GitHub Actions builds `app-release.apk` on every push to `main` and publishes it as release `v1.0.<run>`. The in-app updater compares that number with the installed version.
 
-To sign every release with the same key, which in-app updates need, add these repository secrets: `KEYSTORE_BASE64` (base64 of a .jks), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD`. Without them the APK is debug-signed.
+Release signing: add one repository secret, `KEYSTORE_BASE64` (the base64 text of the release .jks), under Settings → Secrets and variables → Actions. Every build is then signed with the same key, so in-app updates install over the previous version. `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` are optional overrides. Keep a backup of the .jks: if it's lost, the app has to be uninstalled once more.
