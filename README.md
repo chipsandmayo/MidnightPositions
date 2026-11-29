@@ -14,6 +14,7 @@ Open the link on your phone and install it. If asked, allow installs from your b
 - **Notification**: shows the position, with **Confirm**, **Check map** and **Edit** buttons.
 - **Check before committing**: the position opens on a map (OpenStreetMap), or in your maps app for offline maps.
 - **Manual entry**: if the fix is wrong or missing, enter latitude and longitude in degrees and decimal minutes with N/S/E/W.
+- **Pick on the map**: add or correct a position by dragging the map (or tapping a spot) to put a crosshair on it. It's in the add/edit dialog (**Pick on map**), on a day's map (**Move position on map**) and on the all-positions map (**Add a position on the map**). **My GPS** jumps to where you are now.
 - **Records list**: edit or delete any entry, add days you missed, view any day on the map, or show the whole track.
 - **At sea / country**: every position is labelled *At sea*, *<Country> territorial waters (x nm off)* or *<Country> – <town>*. This works offline using bundled Natural Earth borders. Town names are added when the phone is online.
 - **PDF export**: pick a period on a calendar. The PDF lists every day in the period, flags missing or unconfirmed days, and summarises days by location. It ends with a box for the Master's name, signature, date and ship's stamp.

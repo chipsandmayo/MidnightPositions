@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -57,12 +58,18 @@ import kotlin.math.abs
 /** Add a new position or correct an existing one. Saving always marks it as confirmed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EntryEditDialog(initial: PositionEntry?, onDismiss: () -> Unit, onSaved: (PositionEntry) -> Unit) {
+fun EntryEditDialog(
+    initial: PositionEntry?,
+    onDismiss: () -> Unit,
+    onSaved: (PositionEntry) -> Unit,
+    prefillLat: Double? = null,
+    prefillLon: Double? = null,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val latP = initial?.latitude?.let { Coords.split(it) }
-    val lonP = initial?.longitude?.let { Coords.split(it) }
+    val latP = (initial?.latitude ?: prefillLat)?.let { Coords.split(it) }
+    val lonP = (initial?.longitude ?: prefillLon)?.let { Coords.split(it) }
     fun minStr(m: Double) = String.format(Locale.US, "%.3f", m)
 
     var date by remember { mutableStateOf(initial?.localDate ?: LocalDate.now()) }
@@ -79,6 +86,15 @@ fun EntryEditDialog(initial: PositionEntry?, onDismiss: () -> Unit, onSaved: (Po
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
+    var pickOnMap by remember { mutableStateOf(false) }
+
+    fun currentLatLon(): Pair<Double, Double>? {
+        val ld = latDeg.trim().toIntOrNull() ?: return null
+        val lm = latMin.trim().replace(',', '.').ifEmpty { "0" }.toDoubleOrNull() ?: return null
+        val od = lonDeg.trim().toIntOrNull() ?: return null
+        val om = lonMin.trim().replace(',', '.').ifEmpty { "0" }.toDoubleOrNull() ?: return null
+        return Coords.toDecimal(ld, lm, north) to Coords.toDecimal(od, om, east)
+    }
 
     fun save() {
         error = null
@@ -190,6 +206,10 @@ fun EntryEditDialog(initial: PositionEntry?, onDismiss: () -> Unit, onSaved: (Po
                     FilterChip(selected = east, onClick = { east = true }, label = { Text("E") })
                     FilterChip(selected = !east, onClick = { east = false }, label = { Text("W") })
                 }
+                OutlinedButton(onClick = { pickOnMap = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Place, null)
+                    Text("  Pick on map")
+                }
 
                 OutlinedTextField(
                     label, { label = it },
@@ -213,6 +233,24 @@ fun EntryEditDialog(initial: PositionEntry?, onDismiss: () -> Unit, onSaved: (Po
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+
+    if (pickOnMap) {
+        val cur = currentLatLon()
+        MapPickerDialog(
+            initialLat = cur?.first,
+            initialLon = cur?.second,
+            title = "Pick position",
+            onDismiss = { pickOnMap = false },
+            onPicked = { lat, lon ->
+                val a = Coords.split(lat)
+                val o = Coords.split(lon)
+                latDeg = a.deg.toString(); latMin = minStr(a.min); north = a.positive
+                lonDeg = o.deg.toString(); lonMin = minStr(o.min); east = o.positive
+                label = "" // re-detect at sea / country on save
+                pickOnMap = false
+            }
+        )
+    }
 
     if (pickDate) {
         val state = rememberDatePickerState(

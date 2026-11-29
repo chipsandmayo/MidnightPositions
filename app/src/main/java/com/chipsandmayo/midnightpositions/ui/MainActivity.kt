@@ -70,6 +70,7 @@ fun AppRoot(
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var editing by remember { mutableStateOf<PositionEntry?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var addAt by remember { mutableStateOf<Pair<Double, Double>?>(null) }
 
     LaunchedEffect(intent) {
         val i = intent ?: return@LaunchedEffect
@@ -106,6 +107,7 @@ fun AppRoot(
                 showAll = s.ids == null,
                 onBack = { screen = Screen.Home },
                 onEdit = { editing = it },
+                onAddAt = { lat, lon -> addAt = lat to lon },
             )
         }
         Screen.Settings -> SettingsScreen(
@@ -121,5 +123,14 @@ fun AppRoot(
     }
     if (adding) {
         EntryEditDialog(initial = null, onDismiss = { adding = false }, onSaved = { adding = false })
+    }
+    addAt?.let { (lat, lon) ->
+        EntryEditDialog(
+            initial = null,
+            onDismiss = { addAt = null },
+            onSaved = { addAt = null },
+            prefillLat = lat,
+            prefillLon = lon,
+        )
     }
 }

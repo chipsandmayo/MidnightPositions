@@ -25,7 +25,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.chipsandmayo.midnightpositions.data.EntrySource
+import com.chipsandmayo.midnightpositions.data.EntryStatus
+import com.chipsandmayo.midnightpositions.location.CountryLocator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,8 +62,12 @@ fun MapScreen(
     showAll: Boolean,
     onBack: () -> Unit,
     onEdit: (PositionEntry) -> Unit,
+    onAddAt: (Double, Double) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var moving by remember { mutableStateOf<PositionEntry?>(null) }
+    var addingOnMap by remember { mutableStateOf(false) }
     val points = entries.filter { it.hasPosition }.sortedWith(compareBy({ it.date }, { it.time }))
     val single = points.singleOrNull()
 
@@ -125,6 +139,10 @@ fun MapScreen(
                                 Text(if (single.isPending) "Enter manually" else "Edit")
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = { moving = single }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Move position on map")
+                        }
                         if (single.isPending) {
                             Spacer(Modifier.height(8.dp))
                             Button(
@@ -142,10 +160,51 @@ fun MapScreen(
                             "${points.first().localDate.format(Fmt.dateShort)} – ${points.last().localDate.format(Fmt.dateShort)}. Tap a marker for details.",
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = { addingOnMap = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Add a position on the map")
+                        }
                     }
                 }
             }
         }
+    }
+
+    moving?.let { e ->
+        MapPickerDialog(
+            initialLat = e.latitude,
+            initialLon = e.longitude,
+            title = "Move position",
+            onDismiss = { moving = null },
+            onPicked = { lat, lon ->
+                moving = null
+                scope.launch {
+                    val label = withContext(Dispatchers.IO) { CountryLocator.describe(ctx, lat, lon).label }
+                    val updated = e.copy(
+                        latitude = lat,
+                        longitude = lon,
+                        accuracyM = null,
+                        locationLabel = label,
+                        source = EntrySource.MANUAL,
+                        status = EntryStatus.CONFIRMED,
+                        notes = e.notes.takeUnless {
+                            it.startsWith("No GPS fix") || it.startsWith("Location permission missing")
+                        } ?: "",
+                    )
+                    PositionRepository.upsert(ctx, updated)
+                    NotificationHelper.cancel(ctx, updated)
+                }
+            }
+        )
+    }
+    if (addingOnMap) {
+        MapPickerDialog(
+            initialLat = null,
+            initialLon = null,
+            title = "Add position",
+            onDismiss = { addingOnMap = false },
+            onPicked = { lat, lon -> addingOnMap = false; onAddAt(lat, lon) }
+        )
     }
 }
 
