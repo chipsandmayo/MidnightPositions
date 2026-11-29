@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
@@ -41,6 +43,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -81,6 +86,8 @@ import com.chipsandmayo.midnightpositions.data.PositionRepository
 import com.chipsandmayo.midnightpositions.location.PositionCapture
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
 data class PermStatus(
@@ -128,14 +135,17 @@ fun HomeScreen(
     onAdd: () -> Unit,
     onSettings: () -> Unit,
     onExport: () -> Unit,
+    onImport: () -> Unit,
+    onOpenMonth: (YearMonth) -> Unit,
 ) {
     val ctx = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val perms = rememberPermStatus()
-    var deleting by remember { mutableStateOf<PositionEntry?>(null) }
+    var menu by remember { mutableStateOf(false) }
     val pending = entries.filter { it.isPending }
-    val done = entries.filter { !it.isPending }
+    val months = (entries.map { YearMonth.from(it.localDate) } + YearMonth.now()).distinct().sortedDescending()
+    val byMonth = entries.groupBy { YearMonth.from(it.localDate) }
 
     val fgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         AlarmScheduler.scheduleNext(ctx)
@@ -158,6 +168,12 @@ fun HomeScreen(
                 actions = {
                     IconButton(onClick = onExport) { Icon(Icons.Default.DateRange, "Export PDF") }
                     IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Import from scanned document") }, onClick = { menu = false; onImport() })
+                        DropdownMenuItem(text = { Text("Export PDF") }, onClick = { menu = false; onExport() })
+                        DropdownMenuItem(text = { Text("Show all positions on map") }, onClick = { menu = false; onOpenMap(null) })
+                    }
                 }
             )
         },
@@ -217,41 +233,92 @@ fun HomeScreen(
 
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle("Recorded positions", Modifier.weight(1f))
-                    if (done.any { it.hasPosition }) {
-                        TextButton(onClick = { onOpenMap(null) }) { Text("Show all on map") }
-                    }
+                    SectionTitle("Months", Modifier.weight(1f))
+                    TextButton(onClick = onImport) { Text("Scan to import") }
                 }
             }
-            if (done.isEmpty()) {
+            if (entries.isEmpty()) {
                 item {
                     Text(
-                        "No confirmed positions yet. Each midnight you'll get a notification asking you to confirm the GPS position. You can also add any missed day with “Add position”.",
+                        "No positions yet. Each midnight you'll get a notification asking you to confirm the GPS position. You can add a missed day with “Add position”, or import old positions by scanning a logbook page or PDF.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            items(done, key = { it.id }) { e ->
-                EntryCard(e, onMap = { onOpenMap(listOf(e.id)) }, onEdit = { onEdit(e) }, onDelete = { deleting = e })
+            items(months, key = { it.toString() }) { ym ->
+                MonthCard(ym, byMonth[ym].orEmpty(), onClick = { onOpenMonth(ym) })
             }
         }
     }
+}
 
-    deleting?.let { e ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("Delete position?") },
-            text = { Text("${e.localDate.format(Fmt.dateLong)} ${e.time}\n${Coords.both(e.latitude, e.longitude)}") },
-            confirmButton = {
-                TextButton(onClick = {
-                    PositionRepository.delete(ctx, e.id)
-                    NotificationHelper.cancel(ctx, e)
-                    deleting = null
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
-        )
+/** Confirm-before-delete dialog shared by the month view. */
+@Composable
+fun DeleteEntryDialog(e: PositionEntry, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete position?") },
+        text = { Text("${e.localDate.format(Fmt.dateLong)} ${e.time}\n${Coords.both(e.latitude, e.longitude)}") },
+        confirmButton = {
+            TextButton(onClick = {
+                PositionRepository.delete(ctx, e.id)
+                NotificationHelper.cancel(ctx, e)
+                onDismiss()
+            }) { Text("Delete") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/** Short "At sea 12 · Spain 3" summary, counting each day once by its first entry. */
+fun locationSummary(entries: List<PositionEntry>): String {
+    val perDay = entries.groupBy { it.date }.values.map { day ->
+        day.minByOrNull { it.time }!!.locationLabel.substringBefore(" – ").substringBefore(" (").trim().ifEmpty { "Unknown" }
+    }
+    return perDay.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+        .joinToString(" · ") { "${it.key} ${it.value}" }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MonthCard(ym: YearMonth, entries: List<PositionEntry>, onClick: () -> Unit) {
+    val today = LocalDate.now()
+    val days = if (ym == YearMonth.from(today)) today.dayOfMonth else ym.lengthOfMonth()
+    val recorded = entries.map { it.date }.distinct().size
+    val pending = entries.count { it.isPending }
+    Card(onClick = onClick, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(ym.format(Fmt.month), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (pending > 0) {
+                    Text(
+                        "$pending to confirm",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.shapes.small)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(
+                "$recorded of $days days recorded",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { if (days == 0) 0f else (recorded.toFloat() / days).coerceAtMost(1f) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            val summary = locationSummary(entries)
+            if (summary.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -344,7 +411,7 @@ private fun NextCaptureCard(onCaptureNow: () -> Unit) {
 }
 
 @Composable
-private fun PendingCard(e: PositionEntry, onConfirm: () -> Unit, onMap: () -> Unit, onEdit: () -> Unit) {
+fun PendingCard(e: PositionEntry, onConfirm: () -> Unit, onMap: () -> Unit, onEdit: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -389,7 +456,7 @@ private fun PendingCard(e: PositionEntry, onConfirm: () -> Unit, onMap: () -> Un
 }
 
 @Composable
-private fun EntryCard(e: PositionEntry, onMap: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+fun EntryCard(e: PositionEntry, onMap: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

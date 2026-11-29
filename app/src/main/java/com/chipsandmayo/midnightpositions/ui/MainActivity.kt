@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -18,14 +19,21 @@ import com.chipsandmayo.midnightpositions.capture.NotificationHelper
 import com.chipsandmayo.midnightpositions.data.AppSettings
 import com.chipsandmayo.midnightpositions.data.PositionEntry
 import com.chipsandmayo.midnightpositions.data.PositionRepository
+import java.time.LocalDate
+import java.time.YearMonth
 
 sealed interface Screen {
     data object Home : Screen
     /** ids == null means every stored position */
     data class Map(val ids: List<String>?) : Screen
+    data class Month(val month: YearMonth, val selected: LocalDate? = null) : Screen
     data object Settings : Screen
-    data object Export : Screen
+    data class Export(val start: LocalDate? = null, val end: LocalDate? = null) : Screen
+    data object Import : Screen
 }
+
+/** Open the add dialog, optionally with the date and/or position already filled in. */
+data class AddRequest(val date: LocalDate? = null, val lat: Double? = null, val lon: Double? = null)
 
 class MainActivity : ComponentActivity() {
     private val launchIntent = mutableStateOf<Intent?>(null)
@@ -67,37 +75,50 @@ fun AppRoot(
 ) {
     val context = LocalContext.current
     val entries by PositionRepository.entries.collectAsState()
-    var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+    val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+    val screen = stack.last()
+    fun go(s: Screen) { stack.add(s) }
+    fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun replaceTop(s: Screen) { stack[stack.lastIndex] = s }
     var editing by remember { mutableStateOf<PositionEntry?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    var addAt by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var addRequest by remember { mutableStateOf<AddRequest?>(null) }
 
     LaunchedEffect(intent) {
         val i = intent ?: return@LaunchedEffect
         val id = i.getStringExtra(NotificationHelper.EXTRA_ID)
         if (id != null) {
             when (i.action) {
-                NotificationHelper.ACTION_MAP -> screen = Screen.Map(listOf(id))
-                NotificationHelper.ACTION_EDIT -> {
-                    screen = Screen.Home
-                    editing = PositionRepository.get(context, id)
-                }
-                else -> screen = Screen.Home
+                NotificationHelper.ACTION_MAP -> go(Screen.Map(listOf(id)))
+                NotificationHelper.ACTION_EDIT -> editing = PositionRepository.get(context, id)
+                else -> {}
             }
         }
         onIntentHandled()
     }
 
-    BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
+    BackHandler(enabled = stack.size > 1) { back() }
 
     when (val s = screen) {
         Screen.Home -> HomeScreen(
             entries = entries,
-            onOpenMap = { screen = Screen.Map(it) },
+            onOpenMap = { go(Screen.Map(it)) },
             onEdit = { editing = it },
-            onAdd = { adding = true },
-            onSettings = { screen = Screen.Settings },
-            onExport = { screen = Screen.Export },
+            onAdd = { addRequest = AddRequest() },
+            onSettings = { go(Screen.Settings) },
+            onExport = { go(Screen.Export()) },
+            onImport = { go(Screen.Import) },
+            onOpenMonth = { go(Screen.Month(it)) },
+        )
+        is Screen.Month -> MonthScreen(
+            month = s.month,
+            selected = s.selected,
+            allEntries = entries,
+            onBack = { back() },
+            onChange = { m, d -> replaceTop(Screen.Month(m, d)) },
+            onOpenMap = { go(Screen.Map(it)) },
+            onEdit = { editing = it },
+            onAdd = { addRequest = it },
+            onExport = { a, b -> go(Screen.Export(a, b)) },
         )
         is Screen.Map -> {
             val ids = s.ids.orEmpty()
@@ -105,32 +126,31 @@ fun AppRoot(
             MapScreen(
                 entries = list,
                 showAll = s.ids == null,
-                onBack = { screen = Screen.Home },
+                onBack = { back() },
                 onEdit = { editing = it },
-                onAddAt = { lat, lon -> addAt = lat to lon },
+                onAddAt = { lat, lon -> addRequest = AddRequest(lat = lat, lon = lon) },
             )
         }
         Screen.Settings -> SettingsScreen(
             themeMode = themeMode,
             onThemeChange = onThemeChange,
-            onBack = { screen = Screen.Home },
+            onBack = { back() },
         )
-        Screen.Export -> ExportScreen(onBack = { screen = Screen.Home })
+        is Screen.Export -> ExportScreen(onBack = { back() }, initialStart = s.start, initialEnd = s.end)
+        Screen.Import -> ImportScreen(onBack = { back() })
     }
 
     editing?.let { e ->
         EntryEditDialog(initial = e, onDismiss = { editing = null }, onSaved = { editing = null })
     }
-    if (adding) {
-        EntryEditDialog(initial = null, onDismiss = { adding = false }, onSaved = { adding = false })
-    }
-    addAt?.let { (lat, lon) ->
+    addRequest?.let { r ->
         EntryEditDialog(
             initial = null,
-            onDismiss = { addAt = null },
-            onSaved = { addAt = null },
-            prefillLat = lat,
-            prefillLon = lon,
+            onDismiss = { addRequest = null },
+            onSaved = { addRequest = null },
+            prefillLat = r.lat,
+            prefillLon = r.lon,
+            prefillDate = r.date,
         )
     }
 }

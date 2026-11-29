@@ -64,6 +64,7 @@ fun EntryEditDialog(
     onSaved: (PositionEntry) -> Unit,
     prefillLat: Double? = null,
     prefillLon: Double? = null,
+    prefillDate: LocalDate? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -72,7 +73,7 @@ fun EntryEditDialog(
     val lonP = (initial?.longitude ?: prefillLon)?.let { Coords.split(it) }
     fun minStr(m: Double) = String.format(Locale.US, "%.3f", m)
 
-    var date by remember { mutableStateOf(initial?.localDate ?: LocalDate.now()) }
+    var date by remember { mutableStateOf(initial?.localDate ?: prefillDate ?: LocalDate.now()) }
     var time by remember { mutableStateOf(initial?.time ?: "00:00") }
     var offset by remember { mutableStateOf(initial?.utcOffset ?: ZonedDateTime.now().format(Fmt.offset)) }
     var latDeg by remember { mutableStateOf(latP?.deg?.toString() ?: "") }

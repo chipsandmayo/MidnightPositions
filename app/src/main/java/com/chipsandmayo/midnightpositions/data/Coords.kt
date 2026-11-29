@@ -44,4 +44,6 @@ object Fmt {
     val dateShort: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.UK)
     val dateTime: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE dd MMM HH:mm", Locale.UK)
     val offset: DateTimeFormatter = DateTimeFormatter.ofPattern("xxx")
+    val month: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK)
+    val dayHeader: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)
 }

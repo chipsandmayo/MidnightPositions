@@ -44,10 +44,13 @@ import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExportScreen(onBack: () -> Unit) {
+fun ExportScreen(onBack: () -> Unit, initialStart: LocalDate? = null, initialEnd: LocalDate? = null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val state = rememberDateRangePickerState()
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialStart?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+        initialSelectedEndDateMillis = initialEnd?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+    )
     var status by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }

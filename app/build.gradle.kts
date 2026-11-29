@@ -73,4 +73,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.osmdroid:osmdroid-android:6.1.18")
+    // on-device OCR for importing positions from scanned documents (bundled model, works offline)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }
