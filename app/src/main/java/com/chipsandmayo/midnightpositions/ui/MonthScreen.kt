@@ -55,6 +55,7 @@ import com.chipsandmayo.midnightpositions.data.Coords
 import com.chipsandmayo.midnightpositions.data.Fmt
 import com.chipsandmayo.midnightpositions.data.PositionEntry
 import com.chipsandmayo.midnightpositions.data.PositionRepository
+import com.chipsandmayo.midnightpositions.location.CountryLocator
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -81,6 +82,7 @@ fun MonthScreen(
     val day = selected?.takeIf { YearMonth.from(it) == month }
         ?: if (YearMonth.from(today) == month) today else (byDate.keys.maxOrNull() ?: month.atDay(1))
     val dayEntries = byDate[day].orEmpty().sortedBy { it.time }
+    val zones = rememberUkZones(entries)
     var deleting by remember { mutableStateOf<PositionEntry?>(null) }
     var pickFor by remember { mutableStateOf<LocalDate?>(null) }
 
@@ -127,6 +129,7 @@ fun MonthScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                             maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
+                        ZoneCounts(entries, zones, Modifier.padding(top = 2.dp))
                     }
                     IconButton(onClick = { onChange(month.plusMonths(1), null) }) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
@@ -134,7 +137,7 @@ fun MonthScreen(
                 }
             }
 
-            item { CalendarGrid(month, byDate, day, today) { onChange(month, it) } }
+            item { CalendarGrid(month, byDate, zones, day, today) { onChange(month, it) } }
             item { Legend() }
 
             // ---- selected day ----
@@ -185,7 +188,7 @@ fun MonthScreen(
             if (entries.isNotEmpty()) {
                 item { SectionTitle("All positions in ${month.format(DateTimeFormatter.ofPattern("MMMM", Locale.UK))}") }
                 items(entries.sortedWith(compareBy({ it.date }, { it.time })), key = { "m" + it.id }) { e ->
-                    MonthRow(e, selected = e.localDate == day) { onChange(month, e.localDate) }
+                    MonthRow(e, zones[e.id], selected = e.localDate == day) { onChange(month, e.localDate) }
                 }
             }
         }
@@ -206,6 +209,7 @@ fun MonthScreen(
 private fun CalendarGrid(
     month: YearMonth,
     byDate: Map<LocalDate, List<PositionEntry>>,
+    zones: Map<String, CountryLocator.UkZone?>,
     selected: LocalDate,
     today: LocalDate,
     onSelect: (LocalDate) -> Unit,
@@ -214,6 +218,8 @@ private fun CalendarGrid(
     val length = month.lengthOfMonth()
     val weeks = (shift + length + 6) / 7
     val cs = MaterialTheme.colorScheme
+    val red = zoneColor(CountryLocator.UkZone(true, null))!!
+    val green = zoneColor(CountryLocator.UkZone(false, null))!!
     Column {
         Row {
             listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach {
@@ -263,11 +269,12 @@ private fun CalendarGrid(
                                 fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
                                 style = MaterialTheme.typography.bodyMedium
                             )
-                            if (list.isNotEmpty()) {
-                                val atSea = list.minByOrNull { it.time }!!.locationLabel.startsWith("At sea")
+                            val first = list.filter { it.hasPosition }.minByOrNull { it.time }
+                            val inside = first?.let { zones[it.id]?.inside }
+                            if (inside != null) {
                                 Box(
-                                    Modifier.size(5.dp).clip(CircleShape)
-                                        .background(if (atSea) cs.secondary else fg)
+                                    Modifier.size(7.dp).clip(CircleShape)
+                                        .background(if (inside) red else green)
                                 )
                             }
                         }
@@ -281,15 +288,28 @@ private fun CalendarGrid(
 @Composable
 private fun Legend() {
     val cs = MaterialTheme.colorScheme
+    Column {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         LegendItem(cs.primaryContainer, "Confirmed")
         LegendItem(cs.tertiaryContainer, "To confirm")
         LegendItem(Color.Transparent, "No record", border = true)
+    }
+    Row(
+        Modifier.padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(cs.secondary))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(zoneColor(CountryLocator.UkZone(false, null))!!))
             Spacer(Modifier.width(4.dp))
-            Text("At sea", style = MaterialTheme.typography.labelSmall)
+            Text("Outside UK 12 nm", style = MaterialTheme.typography.labelSmall)
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(zoneColor(CountryLocator.UkZone(true, null))!!))
+            Spacer(Modifier.width(4.dp))
+            Text("Inside UK 12 nm", style = MaterialTheme.typography.labelSmall)
+        }
+    }
     }
 }
 
@@ -306,7 +326,7 @@ private fun LegendItem(color: Color, text: String, border: Boolean = false) {
 }
 
 @Composable
-private fun MonthRow(e: PositionEntry, selected: Boolean, onClick: () -> Unit) {
+private fun MonthRow(e: PositionEntry, zone: CountryLocator.UkZone?, selected: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -323,7 +343,11 @@ private fun MonthRow(e: PositionEntry, selected: Boolean, onClick: () -> Unit) {
             modifier = Modifier.width(56.dp)
         )
         Column(Modifier.weight(1f)) {
-            Text(Coords.both(e.latitude, e.longitude), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            Text(
+                Coords.both(e.latitude, e.longitude), fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                color = zoneColor(zone) ?: Color.Unspecified
+            )
             Text(
                 e.locationLabel, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis

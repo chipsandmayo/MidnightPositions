@@ -33,6 +33,10 @@ import androidx.compose.runtime.setValue
 import com.chipsandmayo.midnightpositions.data.EntrySource
 import com.chipsandmayo.midnightpositions.data.EntryStatus
 import com.chipsandmayo.midnightpositions.location.CountryLocator
+import com.chipsandmayo.midnightpositions.R
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +99,8 @@ fun MapScreen(
                 return@Column
             }
 
-            val mapView = remember(points) { buildMap(ctx, points) }
+            val zones = rememberUkZones(points)
+            val mapView = remember(points, zones) { buildMap(ctx, points, zones) }
             DisposableEffect(mapView) {
                 mapView.onResume()
                 onDispose { mapView.onPause(); mapView.onDetach() }
@@ -122,8 +127,11 @@ fun MapScreen(
                         Text(
                             Coords.both(single.latitude, single.longitude),
                             style = MaterialTheme.typography.titleMedium,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            color = zoneColor(zones[single.id]) ?: Color.Unspecified
                         )
+                        UkZoneBadge(zones[single.id], Modifier.padding(vertical = 4.dp))
                         Text(
                             Coords.decimal(single.latitude!!, single.longitude!!),
                             style = MaterialTheme.typography.bodySmall,
@@ -156,6 +164,7 @@ fun MapScreen(
                         }
                     } else {
                         Text("${points.size} positions", style = MaterialTheme.typography.titleMedium)
+                        ZoneCounts(points, zones)
                         Text(
                             "${points.first().localDate.format(Fmt.dateShort)} – ${points.last().localDate.format(Fmt.dateShort)}. Tap a marker for details.",
                             style = MaterialTheme.typography.bodyMedium
@@ -219,7 +228,12 @@ private fun openExternal(ctx: android.content.Context, e: PositionEntry) {
     }
 }
 
-private fun buildMap(ctx: android.content.Context, points: List<PositionEntry>): MapView {
+private fun buildMap(
+    ctx: android.content.Context,
+    points: List<PositionEntry>,
+    zones: Map<String, CountryLocator.UkZone?>,
+): MapView {
+    val basePin = ContextCompat.getDrawable(ctx, R.drawable.ic_map_pin)
     val map = MapView(ctx)
     map.setTileSource(TileSourceFactory.MAPNIK)
     map.setMultiTouchControls(true)
@@ -239,7 +253,14 @@ private fun buildMap(ctx: android.content.Context, points: List<PositionEntry>):
         m.position = geo[i]
         m.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         m.title = "${e.localDate.format(Fmt.dateShort)} ${e.time}"
-        m.snippet = "${Coords.both(e.latitude, e.longitude)}<br>${e.locationLabel}"
+        val z = zones[e.id]
+        m.snippet = "${Coords.both(e.latitude, e.longitude)}<br>${e.locationLabel}" +
+            (z?.let { "<br>" + zoneText(it) } ?: "")
+        if (z != null && basePin != null) {
+            m.icon = basePin.constantState?.newDrawable()?.mutate()?.apply {
+                setTint(if (z.inside) ZoneColors.RED_ARGB else ZoneColors.GREEN_ARGB)
+            }
+        }
         map.overlays.add(m)
     }
 

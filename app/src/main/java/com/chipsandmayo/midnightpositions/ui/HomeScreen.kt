@@ -65,6 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
@@ -83,6 +84,7 @@ import com.chipsandmayo.midnightpositions.data.EntrySource
 import com.chipsandmayo.midnightpositions.data.Fmt
 import com.chipsandmayo.midnightpositions.data.PositionEntry
 import com.chipsandmayo.midnightpositions.data.PositionRepository
+import com.chipsandmayo.midnightpositions.location.CountryLocator
 import com.chipsandmayo.midnightpositions.location.PositionCapture
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -318,7 +320,41 @@ private fun MonthCard(ym: YearMonth, entries: List<PositionEntry>, onClick: () -
                 Spacer(Modifier.height(6.dp))
                 Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+            ZoneCounts(entries, rememberUkZones(entries), Modifier.padding(top = 6.dp))
         }
+    }
+}
+
+/** Days counted once each, by their first (midnight) position. */
+fun dayZoneCounts(entries: List<PositionEntry>, zones: Map<String, CountryLocator.UkZone?>): Pair<Int, Int> {
+    var outside = 0
+    var inside = 0
+    entries.groupBy { it.date }.values.forEach { day ->
+        val first = day.filter { it.hasPosition }.minByOrNull { it.time } ?: return@forEach
+        when (zones[first.id]?.inside) {
+            true -> inside++
+            false -> outside++
+            null -> {}
+        }
+    }
+    return outside to inside
+}
+
+@Composable
+fun ZoneCounts(entries: List<PositionEntry>, zones: Map<String, CountryLocator.UkZone?>, modifier: Modifier = Modifier) {
+    val (outside, inside) = dayZoneCounts(entries, zones)
+    if (outside + inside == 0) return
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "● $outside outside UK 12 nm",
+            color = zoneColor(CountryLocator.UkZone(false, null))!!,
+            style = MaterialTheme.typography.labelLarge
+        )
+        Text(
+            "● $inside inside",
+            color = zoneColor(CountryLocator.UkZone(true, null))!!,
+            style = MaterialTheme.typography.labelLarge
+        )
     }
 }
 
@@ -412,6 +448,7 @@ private fun NextCaptureCard(onCaptureNow: () -> Unit) {
 
 @Composable
 fun PendingCard(e: PositionEntry, onConfirm: () -> Unit, onMap: () -> Unit, onEdit: () -> Unit) {
+    val zone = rememberUkZone(e.latitude, e.longitude)
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -424,9 +461,11 @@ fun PendingCard(e: PositionEntry, onConfirm: () -> Unit, onMap: () -> Unit, onEd
                 Coords.both(e.latitude, e.longitude),
                 style = MaterialTheme.typography.titleLarge,
                 fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+                fontWeight = FontWeight.SemiBold,
+                color = zoneColor(zone) ?: MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(e.locationLabel, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            UkZoneBadge(zone, Modifier.padding(top = 4.dp))
             e.accuracyM?.let {
                 Text("GPS accuracy ±${it.toInt()} m", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -457,6 +496,7 @@ fun PendingCard(e: PositionEntry, onConfirm: () -> Unit, onMap: () -> Unit, onEd
 
 @Composable
 fun EntryCard(e: PositionEntry, onMap: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val zone = rememberUkZone(e.latitude, e.longitude)
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -468,10 +508,13 @@ fun EntryCard(e: PositionEntry, onMap: () -> Unit, onEdit: () -> Unit, onDelete:
                     Text(
                         Coords.both(e.latitude, e.longitude),
                         style = MaterialTheme.typography.bodyLarge,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = zoneColor(zone) ?: Color.Unspecified
                     )
                     Text(e.locationLabel, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    UkZoneBadge(zone, Modifier.padding(top = 4.dp))
                     if (e.notes.isNotBlank()) {
                         Text(e.notes, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)

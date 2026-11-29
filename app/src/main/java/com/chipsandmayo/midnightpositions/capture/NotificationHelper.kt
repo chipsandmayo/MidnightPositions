@@ -16,7 +16,10 @@ import androidx.core.content.ContextCompat
 import com.chipsandmayo.midnightpositions.R
 import com.chipsandmayo.midnightpositions.data.Coords
 import com.chipsandmayo.midnightpositions.data.PositionEntry
+import com.chipsandmayo.midnightpositions.location.CountryLocator
 import com.chipsandmayo.midnightpositions.ui.MainActivity
+import com.chipsandmayo.midnightpositions.ui.ZoneColors
+import com.chipsandmayo.midnightpositions.ui.zoneText
 
 object NotificationHelper {
     const val CH_POSITIONS = "positions"
@@ -78,10 +81,13 @@ object NotificationHelper {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val zone = if (e.latitude != null && e.longitude != null)
+            runCatching { CountryLocator.ukZone(ctx, e.latitude, e.longitude) }.getOrNull() else null
         val title = if (e.hasPosition) "Midnight position – is this correct?" else "Midnight position – no GPS fix"
         val body = buildString {
             append(Coords.both(e.latitude, e.longitude))
             append("\n").append(e.locationLabel)
+            if (zone != null) append("\n").append(if (zone.inside) "🔴 " else "🟢 ").append(zoneText(zone))
             append("\n").append("${e.date} ${e.time} (UTC${e.utcOffset})")
             if (e.notes.isNotBlank()) append("\n").append(e.notes)
         }
@@ -93,6 +99,7 @@ object NotificationHelper {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .apply { if (zone != null) color = if (zone.inside) ZoneColors.RED_ARGB else ZoneColors.GREEN_ARGB }
             .setOngoing(true)
             .setContentIntent(activityIntent(ctx, ACTION_OPEN, e.id, base + 2))
 

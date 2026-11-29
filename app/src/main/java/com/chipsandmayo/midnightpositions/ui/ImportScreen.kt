@@ -246,11 +246,14 @@ fun ImportScreen(onBack: () -> Unit) {
                                     color = if (r.date == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                                 )
                             }
+                            val zone = rememberUkZone(r.lat, r.lon)
                             Text(
                                 Coords.both(r.lat, r.lon),
                                 fontFamily = FontFamily.Monospace,
-                                style = MaterialTheme.typography.bodyLarge
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = zoneColor(zone) ?: androidx.compose.ui.graphics.Color.Unspecified
                             )
+                            UkZoneBadge(zone)
                             Text(
                                 "${r.time}${r.offset?.let { " (UTC$it)" } ?: ""}",
                                 style = MaterialTheme.typography.bodySmall

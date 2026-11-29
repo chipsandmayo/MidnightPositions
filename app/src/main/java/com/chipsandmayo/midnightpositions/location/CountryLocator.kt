@@ -23,6 +23,45 @@ object CountryLocator {
 
     data class Place(val label: String, val country: String?, val atSea: Boolean)
 
+    /**
+     * Whether a position is inside the UK's 12 nm territorial sea (UK land included).
+     * [distanceNm] is the distance from the UK coastline (0 on land, null when far away).
+     * Approximate: measured from the bundled 1:50m coastline, not the official baselines.
+     */
+    data class UkZone(val inside: Boolean, val distanceNm: Double?) {
+        /** within ~1.5 nm either side of the 12 nm line – worth double-checking */
+        val nearLimit: Boolean get() = distanceNm != null && distanceNm > 10.5 && distanceNm < 13.5
+    }
+
+    private const val UK_NAME = "United Kingdom"
+    private val ukCache = java.util.concurrent.ConcurrentHashMap<String, UkZone>()
+
+    private fun ukKey(lat: Double, lon: Double) = String.format(Locale.US, "%.5f,%.5f", lat, lon)
+
+    /** Cached result only (never does the calculation) – safe to call from the UI thread. */
+    fun cachedUkZone(lat: Double?, lon: Double?): UkZone? =
+        if (lat == null || lon == null) null else ukCache[ukKey(lat, lon)]
+
+    /** Returns null when the border data isn't available. Call off the main thread the first time. */
+    fun ukZone(context: Context, lat: Double, lon: Double): UkZone? {
+        val key = ukKey(lat, lon)
+        ukCache[key]?.let { return it }
+        val uk = load(context).firstOrNull { it.name == UK_NAME } ?: return null
+        val cosLat = max(cos(Math.toRadians(lat)), 0.05)
+        val result = when {
+            lon < uk.bbox[0] - 1.0 || lon > uk.bbox[2] + 1.0 || lat < uk.bbox[1] - 0.5 || lat > uk.bbox[3] + 0.5 ->
+                UkZone(false, null)
+            uk.polygons.any { poly -> inRing(poly[0], lon, lat) && poly.drop(1).none { inRing(it, lon, lat) } } ->
+                UkZone(true, 0.0)
+            else -> {
+                val km = uk.polygons.minOf { distToRingKm(it[0], lat, lon, cosLat) }
+                UkZone(km <= TERRITORIAL_KM, km / 1.852)
+            }
+        }
+        ukCache[key] = result
+        return result
+    }
+
     private class Country(val name: String, val bbox: DoubleArray, val polygons: List<List<DoubleArray>>)
 
     @Volatile

@@ -11,6 +11,7 @@ import com.chipsandmayo.midnightpositions.data.Coords
 import com.chipsandmayo.midnightpositions.data.EntrySource
 import com.chipsandmayo.midnightpositions.data.Fmt
 import com.chipsandmayo.midnightpositions.data.PositionRepository
+import com.chipsandmayo.midnightpositions.location.CountryLocator
 import java.io.OutputStream
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -36,6 +37,7 @@ object PdfExporter {
     private data class Row(
         val date: String, val time: String, val lat: String, val lon: String,
         val location: String, val notes: String, val missing: Boolean,
+        val ukInside: Boolean? = null,
     )
 
     fun defaultFileName(start: LocalDate, end: LocalDate) = "MidnightPositions_${start}_to_$end.pdf"
@@ -50,6 +52,8 @@ object PdfExporter {
         val rows = ArrayList<Row>()
         val summary = linkedMapOf<String, Int>()
         var recordedDays = 0
+        var daysOutside = 0
+        var daysInside = 0
         var d = start
         while (!d.isAfter(end)) {
             val list = byDate[d.toString()].orEmpty().sortedBy { it.time }
@@ -61,6 +65,14 @@ object PdfExporter {
                 val key = list.first().locationLabel.substringBefore(" – ").substringBefore(" (").trim()
                     .ifEmpty { "Unknown" }
                 summary[key] = (summary[key] ?: 0) + 1
+                val zoneOf = { e: com.chipsandmayo.midnightpositions.data.PositionEntry ->
+                    if (e.latitude != null && e.longitude != null) CountryLocator.ukZone(ctx, e.latitude, e.longitude) else null
+                }
+                when (list.firstOrNull { it.hasPosition }?.let(zoneOf)?.inside) {
+                    true -> daysInside++
+                    false -> daysOutside++
+                    null -> {}
+                }
                 list.forEach { e ->
                     val notes = listOfNotNull(
                         e.notes.takeIf { it.isNotBlank() },
@@ -72,7 +84,7 @@ object PdfExporter {
                             ds, "${e.time} ${e.utcOffset}",
                             e.latitude?.let { Coords.lat(it) } ?: "—",
                             e.longitude?.let { Coords.lon(it) } ?: "—",
-                            e.locationLabel, notes, false
+                            e.locationLabel, notes, false, zoneOf(e)?.inside
                         )
                     )
                 }
@@ -102,6 +114,9 @@ object PdfExporter {
                 append(summary.entries.joinToString(", ") { "${it.key} ${it.value}" })
             }
             append(".")
+            if (daysOutside + daysInside > 0) {
+                append(" Midnights outside the UK 12 nm limit: $daysOutside; inside: $daysInside.")
+            }
         }
 
         val doc = PdfDocument()
@@ -152,7 +167,11 @@ object PdfExporter {
         field(M, y, "Period:", "${start.format(Fmt.dateShort)} – ${end.format(Fmt.dateShort)}")
         field(mid, y, "Generated:", LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm", Locale.UK)))
         y += 16f
-        c.drawText("Positions taken from the phone's GPS at ship's midnight and confirmed by the seafarer.", M, y, paint(8f, color = Color.GRAY))
+        c.drawText("GPS positions at ship's midnight, confirmed by the seafarer.", M, y, paint(8f, color = Color.GRAY))
+        val legendY = y + 0f
+        val gx = M + 290f
+        c.drawText("Green = outside UK 12 nm", gx, legendY, paint(8f, true, Color.rgb(46, 125, 50)))
+        c.drawText("Red = inside", gx + 105f, legendY, paint(8f, true, Color.rgb(198, 40, 40)))
         y += 10f
         c.drawLine(M, y, W - M, y, Paint().apply { color = Color.DKGRAY; strokeWidth = 1f })
         return M + HEADER_FIRST
@@ -177,6 +196,8 @@ object PdfExporter {
         val missing = paint(8.5f, color = Color.GRAY).apply {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
         }
+        val red = paint(8.5f, true, Color.rgb(198, 40, 40))
+        val green = paint(8.5f, true, Color.rgb(46, 125, 50))
         val zebra = Paint().apply { color = Color.rgb(242, 245, 250) }
         val grid = Paint().apply { color = Color.rgb(205, 210, 220); strokeWidth = 0.5f }
 
@@ -192,7 +213,12 @@ object PdfExporter {
             val vals = arrayOf(row.date, row.time, row.lat, row.lon, row.location, row.notes)
             x = M
             for (i in colW.indices) {
-                val p = if (row.missing && i > 0) missing else cell
+                val p = when {
+                    row.missing && i > 0 -> missing
+                    (i == 2 || i == 3) && row.ukInside == true -> red
+                    (i == 2 || i == 3) && row.ukInside == false -> green
+                    else -> cell
+                }
                 c.drawText(fit(vals[i], p, colW[i] - 8f), x + 4f, y + 11.5f, p)
                 x += colW[i]
             }

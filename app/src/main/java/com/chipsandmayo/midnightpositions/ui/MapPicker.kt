@@ -161,11 +161,18 @@ fun MapPickerDialog(
                 }
                 Surface(tonalElevation = 3.dp) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        // round so the zone isn't recalculated for every pixel of dragging
+                        val zone = rememberUkZone(
+                            Math.round(center.latitude * 1000) / 1000.0,
+                            Math.round(center.longitude * 1000) / 1000.0
+                        )
                         Text(
                             Coords.both(center.latitude, center.longitude),
                             style = MaterialTheme.typography.titleMedium,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.Monospace,
+                            color = zoneColor(zone) ?: Color.Unspecified
                         )
+                        UkZoneBadge(zone, Modifier.padding(vertical = 2.dp))
                         Text(
                             Coords.decimal(center.latitude, center.longitude),
                             style = MaterialTheme.typography.bodySmall,
