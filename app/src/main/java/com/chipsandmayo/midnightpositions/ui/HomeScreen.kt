@@ -139,6 +139,7 @@ fun HomeScreen(
     onExport: () -> Unit,
     onImport: () -> Unit,
     onOpenMonth: (YearMonth) -> Unit,
+    onOpenSed: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -172,6 +173,7 @@ fun HomeScreen(
                     IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Seafarers' tax days (SED)") }, onClick = { menu = false; onOpenSed() })
                         DropdownMenuItem(text = { Text("Import from scanned document") }, onClick = { menu = false; onImport() })
                         DropdownMenuItem(text = { Text("Export PDF") }, onClick = { menu = false; onExport() })
                         DropdownMenuItem(text = { Text("Show all positions on map") }, onClick = { menu = false; onOpenMap(null) })
@@ -217,6 +219,7 @@ fun HomeScreen(
             }
 
             item { NextCaptureCard(onCaptureNow = { captureNow() }) }
+            item { SedSummaryCard(entries, onOpenSed) }
 
             if (pending.isNotEmpty()) {
                 item { SectionTitle("Awaiting your confirmation") }
@@ -250,6 +253,45 @@ fun HomeScreen(
             }
             items(months, key = { it.toString() }) { ym ->
                 MonthCard(ym, byMonth[ym].orEmpty(), onClick = { onOpenMonth(ym) })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SedSummaryCard(entries: List<PositionEntry>, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val started = remember(entries) { com.chipsandmayo.midnightpositions.sed.SedStore.start(ctx) != null }
+    val sed = rememberSed(entries, 0)
+    Card(onClick = onClick) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text("Seafarers' tax days", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val c = sed?.result?.chain
+            when {
+                !started -> Text("Start tracking your SED days of absence ›", style = MaterialTheme.typography.titleMedium)
+                sed == null -> Text("Calculating…")
+                c == null -> Text(
+                    if (sed.result.chainBrokenBy183) "No period running (UK visit over 183 days)" else "No days abroad yet",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                else -> {
+                    Text(
+                        if (c.countedDays >= 365) "✓ Eligible period: ${c.countedDays} days" else "${c.countedDays} of 365 days",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    LinearProgressIndicator(
+                        progress = { (c.countedDays / 365f).coerceAtMost(1f) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    )
+                    val balance = c.absentDays - c.ukDays
+                    Text(
+                        (if (c.awayNow) "Abroad" else "In the UK, day ${c.currentVisitDays} of 183") +
+                            " · half-day balance ${if (balance >= 0) "+" else ""}$balance",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }

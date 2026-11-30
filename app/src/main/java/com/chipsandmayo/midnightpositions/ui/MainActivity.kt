@@ -30,6 +30,7 @@ sealed interface Screen {
     data object Settings : Screen
     data class Export(val start: LocalDate? = null, val end: LocalDate? = null) : Screen
     data object Import : Screen
+    data object Sed : Screen
 }
 
 /** Open the add dialog, optionally with the date and/or position already filled in. */
@@ -108,6 +109,7 @@ fun AppRoot(
             onExport = { go(Screen.Export()) },
             onImport = { go(Screen.Import) },
             onOpenMonth = { go(Screen.Month(it)) },
+            onOpenSed = { go(Screen.Sed) },
         )
         is Screen.Month -> MonthScreen(
             month = s.month,
@@ -138,6 +140,7 @@ fun AppRoot(
         )
         is Screen.Export -> ExportScreen(onBack = { back() }, initialStart = s.start, initialEnd = s.end)
         Screen.Import -> ImportScreen(onBack = { back() })
+        Screen.Sed -> SedScreen(entries = entries, onBack = { back() })
     }
 
     editing?.let { e ->
