@@ -7,7 +7,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
@@ -47,9 +46,8 @@ fun MidnightTheme(dark: Boolean, content: @Composable () -> Unit) {
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
+            // Android 15+ draws edge-to-edge; only the icon colours need setting.
             val window = (view.context as Activity).window
-            window.statusBarColor = colors.surface.toArgb()
-            window.navigationBarColor = colors.surface.toArgb()
             val c = WindowCompat.getInsetsController(window, view)
             c.isAppearanceLightStatusBars = !dark
             c.isAppearanceLightNavigationBars = !dark

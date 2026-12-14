@@ -67,7 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -400,12 +400,14 @@ fun ZoneCounts(entries: List<PositionEntry>, zones: Map<String, CountryLocator.U
     }
 }
 
-@SuppressLint("BatteryLife")
+/** Opens the phone's battery-optimisation list, where the user can set the app to "Don't optimise". */
 fun requestIgnoreBattery(ctx: Context) {
     try {
-        ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
-    } catch (e: Exception) {
         ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    } catch (e: Exception) {
+        ctx.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+        )
     }
 }
 
@@ -448,7 +450,11 @@ private fun PermissionsCard(
                 color = MaterialTheme.colorScheme.onTertiaryContainer
             )
             if (!p.exactAlarm) PermRow("Alarms & reminders", "To wake up exactly at midnight", onExact)
-            if (!p.battery) PermRow("Battery optimisation", "Recommended: stops the phone delaying the midnight fix", onBattery, "Disable")
+            if (!p.battery) PermRow(
+                "Battery optimisation",
+                "Recommended: find Midnight Positions in the list and choose “Don't optimise”, so the phone doesn't delay the midnight fix",
+                onBattery, "Open"
+            )
         }
     }
 }

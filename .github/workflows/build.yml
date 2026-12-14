@@ -42,7 +42,7 @@ jobs:
             echo "::warning::No KEYSTORE_BASE64 secret – APK will be debug-signed (in-app updates won't install over it)"
           fi
 
-      - name: Build release APK
+      - name: Build release APK (GitHub) and app bundle (Google Play)
         env:
           VERSION_CODE: ${{ github.run_number }}
           SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
@@ -52,13 +52,21 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD || 'midnightpositions' }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk MidnightPositions.apk
+          ./gradlew --no-daemon assembleGithubRelease bundlePlayRelease assemblePlayRelease
+          cp app/build/outputs/apk/github/release/app-github-release.apk MidnightPositions.apk
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab MidnightPositions-play.aab
+          cp app/build/outputs/apk/play/release/app-play-release.apk MidnightPositions-play-test.apk
+
+      - name: Check native libraries for 16 KB page alignment (Play requirement)
+        run: python3 scripts/check_16kb.py MidnightPositions-play.aab || true
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MidnightPositions-apk
-          path: MidnightPositions.apk
+          name: MidnightPositions
+          path: |
+            MidnightPositions.apk
+            MidnightPositions-play.aab
+            MidnightPositions-play-test.apk
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
@@ -68,5 +76,10 @@ jobs:
           body: |
             Built from ${{ github.sha }}.
             Install: download MidnightPositions.apk on your phone and open it.
-          files: MidnightPositions.apk
+            MidnightPositions-play.aab is the bundle to upload to Google Play Console.
+            MidnightPositions-play-test.apk is the Play build (with test ads) for trying out before uploading.
+          files: |
+            MidnightPositions.apk
+            MidnightPositions-play.aab
+            MidnightPositions-play-test.apk
           make_latest: true

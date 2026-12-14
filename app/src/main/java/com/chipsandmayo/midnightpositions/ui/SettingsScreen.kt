@@ -138,7 +138,15 @@ fun SettingsScreen(themeMode: String, onThemeChange: (String) -> Unit, onBack: (
             }
 
             // ---- Updates ----
-            SettingsCard("App updates") {
+            if (!BuildConfig.SELF_UPDATE) SettingsCard("App updates") {
+                Text("Installed version ${BuildConfig.VERSION_NAME}")
+                Text(
+                    "Updates are installed through Google Play.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (BuildConfig.SELF_UPDATE) SettingsCard("App updates") {
                 Text("Installed version ${BuildConfig.VERSION_NAME}")
                 Button(
                     enabled = !checking && progress == null,
