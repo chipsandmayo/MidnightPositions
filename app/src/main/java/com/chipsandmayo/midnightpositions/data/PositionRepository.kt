@@ -36,6 +36,8 @@ object PositionRepository {
         if (i >= 0) list[i] = e else list.add(e)
     }
 
+    fun deleteAll(context: Context) = mutate(context) { it.clear() }
+
     fun delete(context: Context, id: String) = mutate(context) { list ->
         list.removeAll { it.id == id }
     }

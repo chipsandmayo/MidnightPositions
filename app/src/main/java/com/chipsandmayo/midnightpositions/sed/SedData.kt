@@ -33,6 +33,8 @@ object SedStore {
         }.sortedBy { it.left }
     }.getOrDefault(emptyList())
 
+    fun clear(c: Context) = prefs(c).edit().clear().apply()
+
     fun setPastTrips(c: Context, list: List<PastTrip>) {
         val arr = JSONArray()
         list.sortedBy { it.left }.forEach { arr.put(JSONObject().put("left", it.left.toString()).put("returned", it.returned.toString())) }

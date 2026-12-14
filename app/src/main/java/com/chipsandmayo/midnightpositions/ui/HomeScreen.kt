@@ -13,6 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -146,6 +148,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val perms = rememberPermStatus()
     var menu by remember { mutableStateOf(false) }
+    var disclosure by remember { mutableStateOf<String?>(null) } // "fg" or "bg"
     val pending = entries.filter { it.isPending }
     val months = (entries.map { YearMonth.from(it.localDate) } + YearMonth.now()).distinct().sortedDescending()
     val byMonth = entries.groupBy { YearMonth.from(it.localDate) }
@@ -188,7 +191,8 @@ fun HomeScreen(
                 text = { Text("Add position") }
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) }
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = { Box(Modifier.navigationBarsPadding()) { BannerAd() } },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
@@ -202,12 +206,8 @@ fun HomeScreen(
                         onNotifications = {
                             if (Build.VERSION.SDK_INT >= 33) fgLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
                         },
-                        onLocation = {
-                            fgLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                        },
-                        onBackground = {
-                            if (Build.VERSION.SDK_INT >= 29) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                        },
+                        onLocation = { disclosure = "fg" },
+                        onBackground = { disclosure = "bg" },
                         onExact = {
                             if (Build.VERSION.SDK_INT >= 31) ctx.startActivity(
                                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))
@@ -255,6 +255,21 @@ fun HomeScreen(
                 MonthCard(ym, byMonth[ym].orEmpty(), onClick = { onOpenMonth(ym) })
             }
         }
+    }
+
+    disclosure?.let { kind ->
+        LocationDisclosureDialog(
+            background = kind == "bg",
+            onDismiss = { disclosure = null },
+            onContinue = {
+                disclosure = null
+                if (kind == "fg") {
+                    fgLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                } else if (Build.VERSION.SDK_INT >= 29) {
+                    bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                }
+            }
+        )
     }
 }
 

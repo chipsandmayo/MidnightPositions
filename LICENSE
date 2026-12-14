@@ -1,0 +1,13 @@
+Copyright (c) 2026 the Midnight Positions developer. All rights reserved.
+
+The source code in this repository is published for transparency and for building the app.
+No licence is granted to copy, modify, distribute or publish it, or apps built from it,
+without the copyright holder's written permission.
+
+Third-party components keep their own licences (listed in the app under
+Settings → About & legal → Open-source licences):
+  - Android Jetpack / AndroidX / Jetpack Compose, Kotlin, kotlinx.coroutines – Apache License 2.0
+  - osmdroid – Apache License 2.0
+  - Map data © OpenStreetMap contributors – Open Database License (ODbL)
+  - Natural Earth country borders – public domain
+  - Google ML Kit, Google Mobile Ads SDK, User Messaging Platform – Google terms of service

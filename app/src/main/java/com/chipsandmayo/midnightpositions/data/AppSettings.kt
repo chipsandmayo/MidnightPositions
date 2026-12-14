@@ -25,6 +25,15 @@ object AppSettings {
     fun setCaptureTime(c: Context, h: Int, m: Int) =
         prefs(c).edit().putInt("capture_hour", h).putInt("capture_minute", m).apply()
 
+    /** version of the terms the user accepted (0 = not yet) */
+    const val TERMS_VERSION = 1
+    fun termsAccepted(c: Context) = prefs(c).getInt("terms_version", 0) >= TERMS_VERSION
+    fun setTermsAccepted(c: Context) = prefs(c).edit().putInt("terms_version", TERMS_VERSION).apply()
+
+    /** clears everything the user typed into Settings (keeps theme and terms acceptance) */
+    fun clearPersonal(c: Context) = prefs(c).edit()
+        .remove(KEY_NAME).remove(KEY_RANK).remove(KEY_VESSEL).remove(KEY_IMO).apply()
+
     fun nextAlarm(c: Context): Long = prefs(c).getLong("next_alarm", 0L)
     fun setNextAlarm(c: Context, t: Long) = prefs(c).edit().putLong("next_alarm", t).apply()
 }

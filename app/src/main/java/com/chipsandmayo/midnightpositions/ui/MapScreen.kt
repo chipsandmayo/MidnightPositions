@@ -51,7 +51,7 @@ import com.chipsandmayo.midnightpositions.data.Coords
 import com.chipsandmayo.midnightpositions.data.Fmt
 import com.chipsandmayo.midnightpositions.data.PositionEntry
 import com.chipsandmayo.midnightpositions.data.PositionRepository
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import com.chipsandmayo.midnightpositions.map.MapTiles
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -235,7 +235,7 @@ private fun buildMap(
 ): MapView {
     val basePin = ContextCompat.getDrawable(ctx, R.drawable.ic_map_pin)
     val map = MapView(ctx)
-    map.setTileSource(TileSourceFactory.MAPNIK)
+    MapTiles.setup(map)
     map.setMultiTouchControls(true)
     map.zoomController.setVisibility(CustomZoomButtonsController.Visibility.SHOW_AND_FADEOUT)
     map.minZoomLevel = 2.0

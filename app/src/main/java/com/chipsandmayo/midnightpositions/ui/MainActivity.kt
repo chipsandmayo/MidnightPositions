@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.chipsandmayo.midnightpositions.capture.NotificationHelper
+import com.chipsandmayo.midnightpositions.ads.AdsManager
 import com.chipsandmayo.midnightpositions.data.AppSettings
 import com.chipsandmayo.midnightpositions.data.PositionEntry
 import com.chipsandmayo.midnightpositions.data.PositionRepository
@@ -32,6 +33,7 @@ sealed interface Screen {
     data class Export(val start: LocalDate? = null, val end: LocalDate? = null) : Screen
     data object Import : Screen
     data object Sed : Screen
+    data class Legal(val doc: String) : Screen
 }
 
 /** Open the add dialog, optionally with the date and/or position already filled in. */
@@ -44,6 +46,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) launchIntent.value = intent
+        if (AppSettings.termsAccepted(this)) AdsManager.gatherConsent(this)
         setContent {
             var themeMode by remember { mutableStateOf(AppSettings.theme(this)) }
             val dark = when (themeMode) {
@@ -53,6 +56,7 @@ class MainActivity : ComponentActivity() {
             }
             MidnightTheme(dark) {
                 AppRoot(
+                    onTermsAccepted = { AdsManager.gatherConsent(this) },
                     intent = launchIntent.value,
                     onIntentHandled = { launchIntent.value = null },
                     themeMode = themeMode,
@@ -71,6 +75,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppRoot(
+    onTermsAccepted: () -> Unit,
     intent: Intent?,
     onIntentHandled: () -> Unit,
     themeMode: String,
@@ -85,6 +90,7 @@ fun AppRoot(
     fun replaceTop(s: Screen) { stack[stack.lastIndex] = s }
     var editing by remember { mutableStateOf<PositionEntry?>(null) }
     var addRequest by remember { mutableStateOf<AddRequest?>(null) }
+    var termsOk by remember { mutableStateOf(AppSettings.termsAccepted(context)) }
 
     LaunchedEffect(intent) {
         val i = intent ?: return@LaunchedEffect
@@ -139,10 +145,23 @@ fun AppRoot(
             themeMode = themeMode,
             onThemeChange = onThemeChange,
             onBack = { back() },
+            onOpenLegal = { go(Screen.Legal(it)) },
         )
         is Screen.Export -> ExportScreen(onBack = { back() }, initialStart = s.start, initialEnd = s.end)
         Screen.Import -> ImportScreen(onBack = { back() })
         Screen.Sed -> SedScreen(entries = entries, onBack = { back() })
+        is Screen.Legal -> LegalScreen(s.doc, onBack = { back() })
+    }
+
+    if (!termsOk && screen !is Screen.Legal) {
+        TermsDialog(
+            onRead = { go(Screen.Legal(it)) },
+            onAccept = {
+                AppSettings.setTermsAccepted(context)
+                termsOk = true
+                onTermsAccepted()
+            }
+        )
     }
 
     editing?.let { e ->

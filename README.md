@@ -2,6 +2,10 @@
 
 Android app (Kotlin, Jetpack Compose) that records your vessel's position at ship's midnight from the phone's GPS. It asks you to confirm each one and exports signed-off PDFs for the Master.
 
+## Google Play
+
+The **play** build (app bundle in each release) has a small AdMob banner and updates through Play. See [PLAY_RELEASE.md](PLAY_RELEASE.md) for the release checklist. [Privacy policy](PRIVACY.md) · [Terms of use](TERMS.md)
+
 ## Download
 
 **[MidnightPositions.apk (latest)](https://github.com/chipsandmayo/MidnightPositions/releases/latest/download/MidnightPositions.apk)**

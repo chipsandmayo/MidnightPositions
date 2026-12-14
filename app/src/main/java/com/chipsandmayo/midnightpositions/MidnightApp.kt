@@ -13,7 +13,8 @@ class MidnightApp : Application() {
         PositionRepository.init(this)
         Configuration.getInstance().apply {
             load(this@MidnightApp, getSharedPreferences("osmdroid", MODE_PRIVATE))
-            userAgentValue = BuildConfig.APPLICATION_ID
+            // identifies the app to the map tile server, as its usage policy requires
+            userAgentValue = "MidnightPositions/${BuildConfig.VERSION_NAME} (+https://github.com/chipsandmayo/MidnightPositions)"
         }
         AlarmScheduler.scheduleNext(this)
     }

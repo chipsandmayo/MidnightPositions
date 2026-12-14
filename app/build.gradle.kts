@@ -29,6 +29,8 @@ android {
         buildConfigField("String", "ADMOB_BANNER_ID", quoted(prop("admobBannerId", "ca-app-pub-3940256099942544/9214589741")))
         buildConfigField("String", "MAP_TILE_URL", quoted(prop("mapTileUrl")))
         buildConfigField("String", "MAP_TILE_ATTRIBUTION", quoted(prop("mapTileAttribution", "© OpenStreetMap contributors")))
+        buildConfigField("String", "DEVELOPER_NAME", quoted(prop("developerName", "Midnight Positions developer")))
+        buildConfigField("String", "CONTACT_EMAIL", quoted(prop("contactEmail", "")))
     }
 
     flavorDimensions += "store"

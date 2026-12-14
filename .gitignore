@@ -8,3 +8,4 @@ captures/
 *.jks
 *.keystore
 app/src/main/assets/countries.json
+app/src/main/assets/licenses/

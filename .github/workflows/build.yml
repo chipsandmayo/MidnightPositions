@@ -32,6 +32,12 @@ jobs:
             echo "::warning::Country data unavailable – app will fall back to online geocoder"
           fi
 
+      - name: Bundle licence text (Apache 2.0) for the in-app licences screen
+        run: |
+          mkdir -p app/src/main/assets/licenses
+          curl -fsSL --retry 3 -o app/src/main/assets/licenses/apache-2.0.txt https://www.apache.org/licenses/LICENSE-2.0.txt \
+            || echo "::warning::Apache licence text not bundled – the app will link to it instead"
+
       - name: Prepare signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

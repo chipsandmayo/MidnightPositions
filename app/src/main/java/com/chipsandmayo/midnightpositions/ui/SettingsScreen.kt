@@ -53,12 +53,21 @@ import com.chipsandmayo.midnightpositions.BuildConfig
 import com.chipsandmayo.midnightpositions.capture.AlarmScheduler
 import com.chipsandmayo.midnightpositions.data.AppSettings
 import com.chipsandmayo.midnightpositions.update.UpdateManager
+import com.chipsandmayo.midnightpositions.ads.AdsManager
+import com.chipsandmayo.midnightpositions.capture.NotificationHelper
+import com.chipsandmayo.midnightpositions.data.PositionRepository
+import com.chipsandmayo.midnightpositions.sed.SedStore
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(themeMode: String, onThemeChange: (String) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    themeMode: String,
+    onThemeChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onOpenLegal: (String) -> Unit,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -215,6 +224,47 @@ fun SettingsScreen(themeMode: String, onThemeChange: (String) -> Unit, onBack: (
                         Text("Share")
                     }
                 }
+            }
+            // ---- About & legal ----
+            var confirmWipe by remember { mutableStateOf(false) }
+            SettingsCard("About & legal") {
+                TextButton(onClick = { onOpenLegal("terms") }) { Text("Terms of use & disclaimer") }
+                TextButton(onClick = { onOpenLegal("privacy") }) { Text("Privacy policy") }
+                TextButton(onClick = { onOpenLegal("licences") }) { Text("Open-source licences") }
+                if (AdsManager.privacyOptionsRequired(ctx)) {
+                    TextButton(onClick = { ctx.findActivity()?.let { AdsManager.showPrivacyOptions(it) } }) {
+                        Text("Ad privacy choices")
+                    }
+                }
+                HorizontalDivider()
+                TextButton(onClick = { confirmWipe = true }) {
+                    Text("Delete all my data", color = MaterialTheme.colorScheme.error)
+                }
+                Text(
+                    "Midnight Positions ${BuildConfig.VERSION_NAME}. Not for navigation. Not tax advice.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (confirmWipe) {
+                AlertDialog(
+                    onDismissRequest = { confirmWipe = false },
+                    title = { Text("Delete all data?") },
+                    text = {
+                        Text("This permanently deletes every position, your tax-days settings and past trips, and the details entered above. It can't be undone. Export a PDF first if you want to keep a copy.")
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            PositionRepository.all(ctx).forEach { NotificationHelper.cancel(ctx, it) }
+                            PositionRepository.deleteAll(ctx)
+                            SedStore.clear(ctx)
+                            AppSettings.clearPersonal(ctx)
+                            confirmWipe = false
+                            onBack()
+                        }) { Text("Delete everything", color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text("Cancel") } }
+                )
             }
             Spacer(Modifier.height(24.dp))
         }
