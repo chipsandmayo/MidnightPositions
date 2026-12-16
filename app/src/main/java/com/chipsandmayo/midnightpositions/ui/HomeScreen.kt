@@ -306,6 +306,22 @@ private fun SedSummaryCard(entries: List<PositionEntry>, onClick: () -> Unit) {
                             " · half-day balance ${if (balance >= 0) "+" else ""}$balance",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    val a = com.chipsandmayo.midnightpositions.sed.SedAdvice.forHome(c, sed.result.end)
+                    if (a != null && (a.warnHalf || a.warnVisit)) {
+                        val n = if (a.warnVisit && a.visitCountdown < a.halfCountdown) a.visitCountdown else a.halfCountdown
+                        Text(
+                            when {
+                                a.balance < 0 && !a.warnVisit -> "⚠ UK days are more than half – next trip must be at least ${a.nextTripMin} day(s). Tap for details."
+                                n == 0 -> "⚠ Leave the UK today to stay on track. Tap for details."
+                                n == 1 -> "⚠ Leave the UK within 1 day. Tap for details."
+                                else -> "⚠ Leave the UK within $n days. Tap for details."
+                            },
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                 }
             }
         }

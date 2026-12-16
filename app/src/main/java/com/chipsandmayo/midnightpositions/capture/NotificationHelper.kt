@@ -25,6 +25,9 @@ object NotificationHelper {
     const val CH_POSITIONS = "positions"
     const val CH_CAPTURE = "capture"
     const val CAPTURE_NOTIFICATION_ID = 4242
+    const val CH_SED = "sed"
+    const val SED_NOTIFICATION_ID = 4343
+    const val ACTION_SED = "com.chipsandmayo.midnightpositions.SED"
 
     const val ACTION_OPEN = "com.chipsandmayo.midnightpositions.OPEN"
     const val ACTION_MAP = "com.chipsandmayo.midnightpositions.MAP"
@@ -37,6 +40,11 @@ object NotificationHelper {
         nm.createNotificationChannel(
             NotificationChannel(CH_POSITIONS, "Midnight positions", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Asks you to confirm each captured position"
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_SED, "Seafarers' tax days", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Warns when it's time to leave the UK to keep your tax-days period"
             }
         )
         nm.createNotificationChannel(
@@ -111,6 +119,34 @@ object NotificationHelper {
 
         try {
             NotificationManagerCompat.from(ctx).notify(base, b.build())
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun showSedWarning(ctx: Context, title: String, text: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val open = PendingIntent.getActivity(
+            ctx, SED_NOTIFICATION_ID,
+            Intent(ctx, MainActivity::class.java).apply {
+                action = ACTION_SED
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(ctx, CH_SED)
+            .setSmallIcon(R.drawable.ic_stat_position)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setColor(ZoneColors.RED_ARGB)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(SED_NOTIFICATION_ID, n)
         } catch (_: SecurityException) {
         }
     }

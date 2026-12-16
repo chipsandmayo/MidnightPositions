@@ -95,6 +95,7 @@ fun AppRoot(
     LaunchedEffect(intent) {
         val i = intent ?: return@LaunchedEffect
         val id = i.getStringExtra(NotificationHelper.EXTRA_ID)
+        if (i.action == NotificationHelper.ACTION_SED) go(Screen.Sed)
         if (id != null) {
             when (i.action) {
                 NotificationHelper.ACTION_MAP -> go(Screen.Map(listOf(id)))

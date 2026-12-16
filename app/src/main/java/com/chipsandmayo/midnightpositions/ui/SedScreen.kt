@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +69,8 @@ import com.chipsandmayo.midnightpositions.data.PositionEntry
 import com.chipsandmayo.midnightpositions.pdf.SedPdf
 import com.chipsandmayo.midnightpositions.sed.PastTrip
 import com.chipsandmayo.midnightpositions.sed.SedCalculator
+import com.chipsandmayo.midnightpositions.sed.SedAdvice
+import com.chipsandmayo.midnightpositions.sed.HomeAdvice
 import com.chipsandmayo.midnightpositions.sed.SedData
 import com.chipsandmayo.midnightpositions.sed.SedResult
 import com.chipsandmayo.midnightpositions.sed.SedStore
@@ -170,7 +173,7 @@ fun SedScreen(entries: List<PositionEntry>, onBack: () -> Unit) {
             }
             val r = sed.result
             pdfStatus?.let { item { Text(it) } }
-            item { ChainCard(r) }
+            item { Column { ChainCard(r) } }
             item { PeriodsCard(r) }
             item { TaxYearsCard(r) }
             item {
@@ -295,7 +298,7 @@ private fun ChainCard(r: SedResult) {
             Text("Abroad ${c.absentDays} · UK ${c.ukDays} · $pct% abroad", style = MaterialTheme.typography.bodyMedium)
             val balance = c.absentDays - c.ukDays
             Text(
-                "Half-day balance: ${if (balance >= 0) "+" else ""}$balance days",
+                "Half-day balance: ${if (balance >= 0) "+" else ""}$balance ${if (kotlin.math.abs(balance) == 1) "day" else "days"}",
                 color = if (balance >= 0) green else red,
                 fontWeight = FontWeight.Medium
             )
@@ -309,23 +312,121 @@ private fun ChainCard(r: SedResult) {
                 )
                 c.reaches365On?.let { Text("Reaches 365 days on ${fmt(it)} if you stay abroad until then.") }
             } else if (c.homeSince != null) {
-                val left = SedCalculator.MAX_VISIT - c.currentVisitDays
+                val a = SedAdvice.forHome(c, r.end)
                 Text("In the UK since ${fmt(c.homeSince)}: day ${c.currentVisitDays} of max 183")
                 LinearProgressIndicator(
                     progress = { (c.currentVisitDays / 183f).coerceAtMost(1f) },
-                    color = if (left < 30) red else green,
+                    color = if (a != null && a.warnVisit) red else green,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    if (left >= 0) "Leave within $left day(s) to keep this period going." else "Over 183 days.",
-                    color = if (left < 30) red else MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                if (c.minNextTrip > 0) Text(
-                    "Your next trip must last at least ${c.minNextTrip} days (plus 1 for each extra day at home) to pass the half-day test.",
-                    color = red
+                if (a != null && !a.warnHalf) {
+                    Text(
+                        "You can spend ${nights(a.halfDaysLeft)} more at home before your UK days outnumber your days abroad. " +
+                            "Be outside the UK 12 nm limit by ${deadlineLabel(a.halfDeadline)}."
+                    )
+                }
+                if (a != null) Text(
+                    "183-day limit: be outside the UK by ${deadlineLabel(a.visitDeadline)} at the latest.",
+                    color = if (a.warnVisit) red else MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         }
+    }
+    val advice = c?.let { SedAdvice.forHome(it, r.end) }
+    if (!r.chainBrokenBy183 && c != null && advice != null && (advice.warnHalf || advice.warnVisit)) {
+        Spacer(Modifier.height(12.dp))
+        LeaveWarningCard(c, advice)
+    }
+}
+
+private fun nights(n: Int) = if (n == 1) "1 night" else "$n nights"
+private fun daysTxt(n: Int) = if (n == 1) "1 day" else "$n days"
+
+/** "midnight tonight" / "midnight tomorrow (Thu 17 Dec)" / "midnight at the end of Fri 18 Dec" */
+fun deadlineLabel(d: LocalDate, today: LocalDate = LocalDate.now()): String {
+    val day = d.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK))
+    return when {
+        !d.isAfter(today) -> "midnight tonight"
+        d == today.plusDays(1) -> "midnight tomorrow ($day)"
+        else -> "midnight at the end of $day"
+    }
+}
+
+/** Big, plain-language countdown shown when it's time to leave the UK. */
+@Composable
+private fun LeaveWarningCard(c: com.chipsandmayo.midnightpositions.sed.ChainStatus, a: HomeAdvice) {
+    val red = zoneColor(com.chipsandmayo.midnightpositions.location.CountryLocator.UkZone(true, null))!!
+    val urgent = a.balance < 0 || a.halfCountdown <= 1 || (a.warnVisit && a.visitCountdown <= 3)
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (urgent) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer
+        )
+    ) {
+        val fg = if (urgent) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (a.warnVisit) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CountdownBadge(a.visitCountdown, red)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        if (a.visitCountdown == 0) "Leave the UK today – 183-day limit" else "Leave the UK within ${daysTxt(a.visitCountdown)} – 183-day limit",
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fg
+                    )
+                }
+                Text(
+                    "You've been in the UK for ${daysTxt(c.currentVisitDays)} in a row. If a visit lasts more than 183 days, your period ends completely and the count starts again from zero. Be outside the UK 12 nm limit by ${deadlineLabel(a.visitDeadline)}.",
+                    color = fg
+                )
+            }
+            if (!a.warnHalf) return@Column
+            if (a.warnVisit) HorizontalDivider()
+            if (a.balance >= 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CountdownBadge(a.halfCountdown, red)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        if (a.halfCountdown == 0) "Leave the UK today" else "Leave the UK within ${daysTxt(a.halfCountdown)}",
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fg
+                    )
+                }
+                Text(
+                    "Be outside the UK 12 nm limit by ${deadlineLabel(a.halfDeadline)} to keep this period on track.",
+                    color = fg, fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "Why: HMRC's half-day rule says your days in the UK must never be more than your days abroad. " +
+                        "You have ${daysTxt(c.absentDays)} abroad and ${daysTxt(c.ukDays)} in the UK, so you can spend " +
+                        (if (a.halfDaysLeft == 0) "no more nights" else "only ${nights(a.halfDaysLeft)}") + " at home.",
+                    color = fg
+                )
+                Text(
+                    "If you stay longer you don't lose the period straight away, but your next trip must then be one day longer for every extra night at home. If that trip is too short, this period ends and a new count starts from your next trip.",
+                    color = fg, style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                Text("⚠ Your UK days are now more than half", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fg)
+                Text(
+                    "You have ${daysTxt(c.ukDays)} in the UK and ${daysTxt(c.absentDays)} abroad. To keep this period, your next trip must last at least ${daysTxt(a.nextTripMin)}, plus one more day for every further night at home.",
+                    color = fg, fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "If your next trip is shorter, this period ends before this visit and a new count starts from your next trip.",
+                    color = fg, style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountdownBadge(n: Int, color: Color) {
+    Box(
+        Modifier.width(52.dp).height(52.dp)
+            .background(color, androidx.compose.foundation.shape.CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("$n", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -375,6 +476,8 @@ private fun SourcesCard(
     onToggleUnknown: (Boolean) -> Unit,
     onStop: () -> Unit,
 ) {
+    val ctx = LocalContext.current
+    var remind by remember { mutableStateOf(SedStore.reminders(ctx)) }
     val r = s.result
     val inRange = { d: LocalDate -> !d.isBefore(r.start) && !d.isAfter(r.end) }
     Card {
@@ -402,6 +505,17 @@ private fun SourcesCard(
                     )
                 }
                 Switch(checked = unknownAsUk, onCheckedChange = { onToggleUnknown(unknownAsUk) })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Warn me when it's time to leave the UK")
+                    Text(
+                        "A notification each day from 5 days before the half-day limit, and in the last 14 days before 183 days.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = remind, onCheckedChange = { remind = it; SedStore.setReminders(ctx, it) })
             }
             TextButton(onClick = onStop) { Text("Stop tracking") }
         }

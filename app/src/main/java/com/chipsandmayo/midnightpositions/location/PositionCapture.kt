@@ -68,6 +68,7 @@ object PositionCapture {
         )
         PositionRepository.upsert(ctx, entry)
         NotificationHelper.showPending(ctx, entry)
+        if (auto) runCatching { com.chipsandmayo.midnightpositions.sed.SedAlerts.check(ctx) }
         return entry
     }
 

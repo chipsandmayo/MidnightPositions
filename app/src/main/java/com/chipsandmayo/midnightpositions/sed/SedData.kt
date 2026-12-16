@@ -35,6 +35,12 @@ object SedStore {
 
     fun clear(c: Context) = prefs(c).edit().clear().apply()
 
+    /** daily "time to leave the UK" notifications */
+    fun reminders(c: Context): Boolean = prefs(c).getBoolean("reminders", true)
+    fun setReminders(c: Context, v: Boolean) = prefs(c).edit().putBoolean("reminders", v).apply()
+    fun lastAlert(c: Context): LocalDate? = prefs(c).getString("last_alert", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    fun setLastAlert(c: Context, d: LocalDate) = prefs(c).edit().putString("last_alert", d.toString()).apply()
+
     fun setPastTrips(c: Context, list: List<PastTrip>) {
         val arr = JSONArray()
         list.sortedBy { it.left }.forEach { arr.put(JSONObject().put("left", it.left.toString()).put("returned", it.returned.toString())) }
