@@ -33,6 +33,7 @@ sealed interface Screen {
     data class Export(val start: LocalDate? = null, val end: LocalDate? = null) : Screen
     data object Import : Screen
     data object Sed : Screen
+    data object Hs205Import : Screen
     data class Legal(val doc: String) : Screen
 }
 
@@ -150,7 +151,8 @@ fun AppRoot(
         )
         is Screen.Export -> ExportScreen(onBack = { back() }, initialStart = s.start, initialEnd = s.end)
         Screen.Import -> ImportScreen(onBack = { back() })
-        Screen.Sed -> SedScreen(entries = entries, onBack = { back() })
+        Screen.Sed -> SedScreen(entries = entries, onBack = { back() }, onImportHs205 = { go(Screen.Hs205Import) })
+        Screen.Hs205Import -> Hs205ImportScreen(onBack = { back() })
         is Screen.Legal -> LegalScreen(s.doc, onBack = { back() })
     }
 

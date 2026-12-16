@@ -106,7 +106,7 @@ private fun fmt(d: LocalDate) = d.format(Fmt.dateShort)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SedScreen(entries: List<PositionEntry>, onBack: () -> Unit) {
+fun SedScreen(entries: List<PositionEntry>, onBack: () -> Unit, onImportHs205: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
@@ -159,7 +159,7 @@ fun SedScreen(entries: List<PositionEntry>, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (start == null) {
-                item { IntroCard(onStart = { pickStart = true }) }
+                item { IntroCard(onStart = { pickStart = true }, onImport = onImportHs205) }
                 return@LazyColumn
             }
             if (sed == null) {
@@ -188,6 +188,7 @@ fun SedScreen(entries: List<PositionEntry>, onBack: () -> Unit) {
                 PastTripsCard(
                     trips,
                     onAdd = { addTrip = true },
+                    onImport = onImportHs205,
                     onDelete = { t -> SedStore.setPastTrips(ctx, trips - t); version++ },
                 )
             }
@@ -245,7 +246,7 @@ fun SedScreen(entries: List<PositionEntry>, onBack: () -> Unit) {
 }
 
 @Composable
-private fun IntroCard(onStart: () -> Unit) {
+private fun IntroCard(onStart: () -> Unit, onImport: () -> Unit) {
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Seafarers' Earnings Deduction tracker", style = MaterialTheme.typography.titleMedium)
@@ -259,6 +260,7 @@ private fun IntroCard(onStart: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Start tracking") }
+            OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import an HS205 working sheet") }
         }
     }
 }
@@ -523,7 +525,7 @@ private fun SourcesCard(
 }
 
 @Composable
-private fun PastTripsCard(trips: List<PastTrip>, onAdd: () -> Unit, onDelete: (PastTrip) -> Unit) {
+private fun PastTripsCard(trips: List<PastTrip>, onAdd: () -> Unit, onImport: () -> Unit, onDelete: (PastTrip) -> Unit) {
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionTitle("Past trips (entered by hand)")
@@ -538,7 +540,10 @@ private fun PastTripsCard(trips: List<PastTrip>, onAdd: () -> Unit, onDelete: (P
                     IconButton(onClick = { onDelete(t) }) { Icon(Icons.Default.Delete, "Delete trip") }
                 }
             }
-            FilledTonalButton(onClick = onAdd) { Text("Add a past trip") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = onAdd) { Text("Add a past trip") }
+                OutlinedButton(onClick = onImport) { Text("Import HS205") }
+            }
         }
     }
 }
