@@ -111,6 +111,31 @@ fun SettingsScreen(
                 }
             }
 
+            // ---- Position format ----
+            SettingsCard("Position format") {
+                Text(
+                    "How positions are shown in the app, notifications and PDFs. When entering a position you can use any of the three, or paste one in any format.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                com.chipsandmayo.midnightpositions.data.CoordFormat.entries.forEach { f ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { AppSettings.setCoordFormat(ctx, f) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = com.chipsandmayo.midnightpositions.data.Coords.format == f,
+                            onClick = { AppSettings.setCoordFormat(ctx, f) }
+                        )
+                        Column {
+                            Text(f.title)
+                            Text(f.example, style = MaterialTheme.typography.bodySmall,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                        }
+                    }
+                }
+            }
+
             // ---- Automatic capture ----
             SettingsCard("Automatic position") {
                 Row(verticalAlignment = Alignment.CenterVertically) {

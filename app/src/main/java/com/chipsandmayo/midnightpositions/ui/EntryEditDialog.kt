@@ -69,19 +69,13 @@ fun EntryEditDialog(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val latP = (initial?.latitude ?: prefillLat)?.let { Coords.split(it) }
-    val lonP = (initial?.longitude ?: prefillLon)?.let { Coords.split(it) }
-    fun minStr(m: Double) = String.format(Locale.US, "%.3f", m)
+    var format by remember { mutableStateOf(Coords.format) }
+    val latIn = rememberAxis(true, initial?.latitude ?: prefillLat, Coords.format)
+    val lonIn = rememberAxis(false, initial?.longitude ?: prefillLon, Coords.format)
 
     var date by remember { mutableStateOf(initial?.localDate ?: prefillDate ?: LocalDate.now()) }
     var time by remember { mutableStateOf(initial?.time ?: "00:00") }
     var offset by remember { mutableStateOf(initial?.utcOffset ?: ZonedDateTime.now().format(Fmt.offset)) }
-    var latDeg by remember { mutableStateOf(latP?.deg?.toString() ?: "") }
-    var latMin by remember { mutableStateOf(latP?.let { minStr(it.min) } ?: "") }
-    var north by remember { mutableStateOf(latP?.positive ?: true) }
-    var lonDeg by remember { mutableStateOf(lonP?.deg?.toString() ?: "") }
-    var lonMin by remember { mutableStateOf(lonP?.let { minStr(it.min) } ?: "") }
-    var east by remember { mutableStateOf(lonP?.positive ?: true) }
     var label by remember { mutableStateOf(initial?.locationLabel ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -90,37 +84,29 @@ fun EntryEditDialog(
     var pickOnMap by remember { mutableStateOf(false) }
 
     fun currentLatLon(): Pair<Double, Double>? {
-        val ld = latDeg.trim().toIntOrNull() ?: return null
-        val lm = latMin.trim().replace(',', '.').ifEmpty { "0" }.toDoubleOrNull() ?: return null
-        val od = lonDeg.trim().toIntOrNull() ?: return null
-        val om = lonMin.trim().replace(',', '.').ifEmpty { "0" }.toDoubleOrNull() ?: return null
-        return Coords.toDecimal(ld, lm, north) to Coords.toDecimal(od, om, east)
+        val a = latIn.read(format).first ?: return null
+        val o = lonIn.read(format).first ?: return null
+        return a to o
     }
 
     fun save() {
         error = null
-        val ld = latDeg.trim().toIntOrNull()
-        val lm = latMin.trim().replace(',', '.').ifEmpty { "0" }.toDoubleOrNull()
-        val od = lonDeg.trim().toIntOrNull()
-        val om = lonMin.trim().replace(',', '.').ifEmpty { "0" }.toDoubleOrNull()
-        if (ld == null || lm == null || ld !in 0..90 || lm < 0 || lm >= 60 || (ld == 90 && lm > 0)) {
-            error = "Latitude must be 0–90° and minutes 0–59.999"; return
-        }
-        if (od == null || om == null || od !in 0..180 || om < 0 || om >= 60 || (od == 180 && om > 0)) {
-            error = "Longitude must be 0–180° and minutes 0–59.999"; return
-        }
+        val (latV, latErr) = latIn.read(format)
+        if (latV == null) { error = latErr; return }
+        val (lonV, lonErr) = lonIn.read(format)
+        if (lonV == null) { error = lonErr; return }
         val tm = Regex("^([01]?\\d|2[0-3]):([0-5]\\d)$").find(time.trim())
         if (tm == null) { error = "Time must be HH:mm, e.g. 00:00"; return }
         val t = String.format(Locale.US, "%02d:%s", tm.groupValues[1].toInt(), tm.groupValues[2])
         val off = runCatching { ZoneOffset.of(offset.trim()).let { if (it == ZoneOffset.UTC) "+00:00" else it.id } }.getOrNull()
         if (off == null) { error = "UTC offset must look like +04:00 or -05:00"; return }
 
-        val lat = Coords.toDecimal(ld, lm, north)
-        val lon = Coords.toDecimal(od, om, east)
+        val lat: Double = latV
+        val lon: Double = lonV
         val oldLat = initial?.latitude
         val oldLon = initial?.longitude
         val coordsChanged = oldLat == null || oldLon == null ||
-            abs(oldLat - lat) > 1e-6 || abs(oldLon - lon) > 1e-6
+            abs(oldLat - lat) > 2e-5 || abs(oldLon - lon) > 2e-5
         val labelEdited = label.trim() != (initial?.locationLabel ?: "")
 
         saving = true
@@ -176,37 +162,13 @@ fun EntryEditDialog(
                     )
                 }
 
-                Text("Latitude", style = MaterialTheme.typography.labelLarge)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        latDeg, { latDeg = it.filter(Char::isDigit).take(2) }, label = { Text("Deg") },
-                        singleLine = true, modifier = Modifier.width(72.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    OutlinedTextField(
-                        latMin, { latMin = it }, label = { Text("Min") },
-                        singleLine = true, modifier = Modifier.weight(1f),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                    )
-                    FilterChip(selected = north, onClick = { north = true }, label = { Text("N") })
-                    FilterChip(selected = !north, onClick = { north = false }, label = { Text("S") })
-                }
-
-                Text("Longitude", style = MaterialTheme.typography.labelLarge)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        lonDeg, { lonDeg = it.filter(Char::isDigit).take(3) }, label = { Text("Deg") },
-                        singleLine = true, modifier = Modifier.width(72.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                    )
-                    OutlinedTextField(
-                        lonMin, { lonMin = it }, label = { Text("Min") },
-                        singleLine = true, modifier = Modifier.weight(1f),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                    )
-                    FilterChip(selected = east, onClick = { east = true }, label = { Text("E") })
-                    FilterChip(selected = !east, onClick = { east = false }, label = { Text("W") })
-                }
+                CoordinateInput(
+                    lat = latIn,
+                    lon = lonIn,
+                    format = format,
+                    onFormatChange = { format = it },
+                    onPasted = { label = "" },
+                )
                 OutlinedButton(onClick = { pickOnMap = true }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Place, null)
                     Text("  Pick on map")
@@ -243,10 +205,8 @@ fun EntryEditDialog(
             title = "Pick position",
             onDismiss = { pickOnMap = false },
             onPicked = { lat, lon ->
-                val a = Coords.split(lat)
-                val o = Coords.split(lon)
-                latDeg = a.deg.toString(); latMin = minStr(a.min); north = a.positive
-                lonDeg = o.deg.toString(); lonMin = minStr(o.min); east = o.positive
+                latIn.set(lat, format)
+                lonIn.set(lon, format)
                 label = "" // re-detect at sea / country on save
                 pickOnMap = false
             }

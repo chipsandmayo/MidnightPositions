@@ -20,6 +20,13 @@ object AppSettings {
     fun text(c: Context, key: String): String = prefs(c).getString(key, "") ?: ""
     fun setText(c: Context, key: String, v: String) = prefs(c).edit().putString(key, v).apply()
 
+    fun coordFormat(c: Context): CoordFormat =
+        runCatching { CoordFormat.valueOf(prefs(c).getString("coord_format", "DDM")!!) }.getOrDefault(CoordFormat.DDM)
+    fun setCoordFormat(c: Context, f: CoordFormat) {
+        prefs(c).edit().putString("coord_format", f.name).apply()
+        Coords.format = f
+    }
+
     fun captureHour(c: Context) = prefs(c).getInt("capture_hour", 0)
     fun captureMinute(c: Context) = prefs(c).getInt("capture_minute", 0)
     fun setCaptureTime(c: Context, h: Int, m: Int) =

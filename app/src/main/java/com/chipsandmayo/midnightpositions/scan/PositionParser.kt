@@ -29,11 +29,11 @@ object PositionParser {
     private val reIso = Regex("(?<!\\d)(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})(?!\\d)")
     private val reDayMonYear = Regex("(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?[\\s\\-/.]*$MON[\\s\\-/.,]*(\\d{4}|\\d{2})(?![\\d°'.,:])", RegexOption.IGNORE_CASE)
     private val reMonDayYear = Regex("(?<![a-z])$MON\\s*(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})(?!\\d)", RegexOption.IGNORE_CASE)
-    private val reNumeric = Regex("(?<![\\d.])(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{4}|\\d{2})(?![\\d°'.:])")
+    private val reNumeric = Regex("(?<![\\d.])(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{4}|\\d{2})(?![\\d°'.:;])(?!\\s?[NSEW](?![A-Za-z]))")
     private val reDayMon = Regex("(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?[\\s\\-/.]*$MON(?![a-z])", RegexOption.IGNORE_CASE)
 
     private val reOffset = Regex("(?:(?:UTC|GMT)\\s*([+-]\\s*\\d{1,2}(?::?\\d{2})?))|(?<![\\d.])([+-]\\d{2}:\\d{2})(?!\\d)", RegexOption.IGNORE_CASE)
-    private val reTime = Regex("(?<![\\d.])([01]?\\d|2[0-3])[:h]([0-5]\\d)(?![\\d°'])(?:\\s*(?:hrs|hr|h|LT|SMT))?", RegexOption.IGNORE_CASE)
+    private val reTime = Regex("(?<![\\d.])([01]?\\d|2[0-3])[:h]([0-5]\\d)(?![\\d°']|[:;.]\\d)(?:\\s*(?:hrs|hr|h|LT|SMT))?", RegexOption.IGNORE_CASE)
 
     private class Coord(val value: Double, val range: IntRange)
 
@@ -167,6 +167,22 @@ object PositionParser {
 
     private fun num(s: String) = s.replace(',', '.').toDouble()
 
+    private fun dms(d: String, m: String, sec: String, hemi: String): Pair<Double, Char>? {
+        val mm = num(m); val ss = num(sec)
+        if (mm >= 60 || ss >= 60) return null
+        return (d.toInt() + mm / 60 + ss / 3600) to hemi[0]
+    }
+
+    /** Any single position written in DD, DDM or DMS (e.g. pasted from a log). Returns lat to lon. */
+    fun parseCoordinates(text: String): Pair<Double, Double>? {
+        val s = normalise(text)
+        val lat = findCoord(s, true)
+        val lon = lat?.let { findCoord(blank(s, it.range), false) }
+        if (lat != null && lon != null) return lat.value to lon.value
+        val pair = decimalPair(s) ?: return null
+        return pair.first.value to pair.second.value
+    }
+
     private fun findCoord(s: String, isLat: Boolean): Coord? {
         val h = if (isLat) "[NS]" else "[EW]"
         val d = if (isLat) "\\d{1,2}" else "\\d{1,3}"
@@ -179,20 +195,18 @@ object PositionParser {
         data class P(val re: Regex, val build: (MatchResult) -> Pair<Double, Char>?)
 
         val patterns = listOf(
-            // 12°34'20.5"N
-            P(Regex("$noNumBefore($d)\\s*°\\s*(\\d{1,2})\\s*'\\s*(\\d{1,2}(?:\\.\\d+)?)\\s*\"\\s*($h)$noLetterAfter")) {
-                val m = num(it.groupValues[2]); val sec = num(it.groupValues[3])
-                if (m >= 60 || sec >= 60) null else (it.groupValues[1].toInt() + m / 60 + sec / 3600) to it.groupValues[4][0]
+            // DMS with symbols or separators: 12°34'20.5"N  54;29;50.07626N  54:29:50N  54° 29' 50"N
+            P(Regex("$noNumBefore($d)\\s*[°;:]\\s*(\\d{1,2})\\s*['′;:]\\s*(\\d{1,2}(?:\\.\\d+)?)\\s*\"?\\s*($h)$noLetterAfter")) {
+                dms(it.groupValues[1], it.groupValues[2], it.groupValues[3], it.groupValues[4])
             },
-            // 12°34.567'N  /  12 34.5 N  /  12-34.5N
-            P(Regex("$noNumBefore($d)\\s*(?:°\\s*|\\s+|-)(\\d{1,2}(?:\\.\\d+)?)\\s*'?\\s*($h)$noLetterAfter")) {
+            // DMS with spaces only, seconds marked: 12 34 20.5" N
+            P(Regex("$noNumBefore($d)\\s+(\\d{1,2})\\s+(\\d{1,2}(?:\\.\\d+)?)\\s*\"\\s*($h)$noLetterAfter")) {
+                dms(it.groupValues[1], it.groupValues[2], it.groupValues[3], it.groupValues[4])
+            },
+            // DDM: 12°34.567'N  /  12 34.5 N  /  12-34.5N  /  12;34.5N
+            P(Regex("$noNumBefore($d)\\s*(?:[°;:]\\s*|\\s+|-)(\\d{1,2}(?:\\.\\d+)?)\\s*['′]?\\s*($h)$noLetterAfter")) {
                 val m = num(it.groupValues[2])
                 if (m >= 60) null else (it.groupValues[1].toInt() + m / 60) to it.groupValues[3][0]
-            },
-            // N 12°34.567'
-            P(Regex("$noLetterBefore($h)\\s*($d)\\s*(?:°\\s*|\\s+|-)(\\d{1,2}(?:\\.\\d+)?)\\s*'?")) {
-                val m = num(it.groupValues[3])
-                if (m >= 60) null else (it.groupValues[2].toInt() + m / 60) to it.groupValues[1][0]
             },
             // 12.5762°N / 12.5762 N
             P(Regex("$noNumBefore($d\\.\\d+)\\s*°?\\s*($h)$noLetterAfter")) {
@@ -206,6 +220,19 @@ object PositionParser {
             P(Regex("$noNumBefore($nd)(\\d{2}\\.\\d+)\\s*($h)$noLetterAfter")) {
                 val m = num(it.groupValues[2])
                 if (m >= 60) null else (it.groupValues[1].toInt() + m / 60) to it.groupValues[3][0]
+            },
+            // DMS, hemisphere first: N 54°29'50.1"  /  N54;29;50.1
+            P(Regex("$noLetterBefore($h)\\s*($d)\\s*[°;:]\\s*(\\d{1,2})\\s*['′;:]\\s*(\\d{1,2}(?:\\.\\d+)?)\\s*\"?")) {
+                dms(it.groupValues[2], it.groupValues[3], it.groupValues[4], it.groupValues[1])
+            },
+            // DDM, hemisphere first: N 12°34.567'
+            P(Regex("$noLetterBefore($h)\\s*($d)\\s*(?:[°;:]\\s*|\\s+|-)(\\d{1,2}(?:\\.\\d+)?)\\s*['′]?")) {
+                val m = num(it.groupValues[3])
+                if (m >= 60) null else (it.groupValues[2].toInt() + m / 60) to it.groupValues[1][0]
+            },
+            // DD, hemisphere first: N 54.4972
+            P(Regex("$noLetterBefore($h)\\s*($d\\.\\d+)\\s*°?(?![\\d.'])")) {
+                num(it.groupValues[2]) to it.groupValues[1][0]
             },
         )
         for (p in patterns) {
