@@ -142,6 +142,7 @@ fun HomeScreen(
     onImport: () -> Unit,
     onOpenMonth: (YearMonth) -> Unit,
     onOpenSed: () -> Unit,
+    onScan: (PositionEntry) -> Unit,
 ) {
     val ctx = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -232,6 +233,7 @@ fun HomeScreen(
                         },
                         onMap = { onOpenMap(listOf(e.id)) },
                         onEdit = { onEdit(e) },
+                        onScan = { onScan(e) },
                     )
                 }
             }
@@ -526,8 +528,16 @@ private fun NextCaptureCard(onCaptureNow: () -> Unit) {
 }
 
 @Composable
-fun PendingCard(e: PositionEntry, onConfirm: () -> Unit, onMap: () -> Unit, onEdit: () -> Unit) {
+fun PendingCard(
+    e: PositionEntry,
+    onConfirm: () -> Unit,
+    onMap: () -> Unit,
+    onEdit: () -> Unit,
+    onScan: () -> Unit,
+) {
     val zone = rememberUkZone(e.latitude, e.longitude)
+    var askDelete by remember { mutableStateOf(false) }
+    if (askDelete) DeleteEntryDialog(e) { askDelete = false }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -559,6 +569,17 @@ fun PendingCard(e: PositionEntry, onConfirm: () -> Unit, onMap: () -> Unit, onEd
                 }
                 OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
                     Text(if (e.hasPosition) "Enter manually" else "Enter position", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onScan, modifier = Modifier.weight(1f)) {
+                    Text("Camera / image", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(onClick = { askDelete = true }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             }
             if (e.hasPosition) {

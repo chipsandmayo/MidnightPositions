@@ -63,6 +63,9 @@ fun EntryEditDialog(
     onDismiss: () -> Unit,
     onSaved: (PositionEntry) -> Unit,
     prefillLat: Double? = null,
+    /** position read from a photo: replaces the stored one (label is worked out again on save) */
+    overrideLat: Double? = null,
+    overrideLon: Double? = null,
     prefillLon: Double? = null,
     prefillDate: LocalDate? = null,
 ) {
@@ -70,13 +73,13 @@ fun EntryEditDialog(
     val scope = rememberCoroutineScope()
 
     var format by remember { mutableStateOf(Coords.format) }
-    val latIn = rememberAxis(true, initial?.latitude ?: prefillLat, Coords.format)
-    val lonIn = rememberAxis(false, initial?.longitude ?: prefillLon, Coords.format)
+    val latIn = rememberAxis(true, overrideLat ?: initial?.latitude ?: prefillLat, Coords.format)
+    val lonIn = rememberAxis(false, overrideLon ?: initial?.longitude ?: prefillLon, Coords.format)
 
     var date by remember { mutableStateOf(initial?.localDate ?: prefillDate ?: LocalDate.now()) }
     var time by remember { mutableStateOf(initial?.time ?: "00:00") }
     var offset by remember { mutableStateOf(initial?.utcOffset ?: ZonedDateTime.now().format(Fmt.offset)) }
-    var label by remember { mutableStateOf(initial?.locationLabel ?: "") }
+    var label by remember { mutableStateOf(if (overrideLat != null) "" else initial?.locationLabel ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }

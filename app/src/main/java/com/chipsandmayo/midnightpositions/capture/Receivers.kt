@@ -56,13 +56,20 @@ class BootReceiver : BroadcastReceiver() {
 /** Handles the "Confirm" button on the notification. */
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ACTION_CONFIRM) return
         val id = intent.getStringExtra(NotificationHelper.EXTRA_ID) ?: return
-        PositionRepository.confirm(context.applicationContext, id)
+        when (intent.action) {
+            ACTION_CONFIRM -> PositionRepository.confirm(context.applicationContext, id)
+            // only an unconfirmed midnight entry can be deleted from the notification
+            ACTION_DELETE -> PositionRepository.get(context.applicationContext, id)
+                ?.takeIf { it.isPending }
+                ?.let { PositionRepository.delete(context.applicationContext, id) }
+            else -> return
+        }
         NotificationHelper.cancel(context, id)
     }
 
     companion object {
         const val ACTION_CONFIRM = "com.chipsandmayo.midnightpositions.CONFIRM"
+        const val ACTION_DELETE = "com.chipsandmayo.midnightpositions.DELETE"
     }
 }

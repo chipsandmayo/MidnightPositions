@@ -74,6 +74,7 @@ fun MonthScreen(
     onEdit: (PositionEntry) -> Unit,
     onAdd: (AddRequest) -> Unit,
     onExport: (LocalDate, LocalDate) -> Unit,
+    onScan: (PositionEntry) -> Unit,
 ) {
     val ctx = LocalContext.current
     val today = LocalDate.now()
@@ -174,6 +175,7 @@ fun MonthScreen(
                             onConfirm = { PositionRepository.confirm(ctx, e.id); NotificationHelper.cancel(ctx, e) },
                             onMap = { onOpenMap(listOf(e.id)) },
                             onEdit = { onEdit(e) },
+                            onScan = { onScan(e) },
                         )
                     } else {
                         EntryCard(e, onMap = { onOpenMap(listOf(e.id)) }, onEdit = { onEdit(e) }, onDelete = { deleting = e })

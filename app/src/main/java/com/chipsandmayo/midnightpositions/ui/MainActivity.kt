@@ -91,6 +91,8 @@ fun AppRoot(
     fun replaceTop(s: Screen) { stack[stack.lastIndex] = s }
     var editing by remember { mutableStateOf<PositionEntry?>(null) }
     var addRequest by remember { mutableStateOf<AddRequest?>(null) }
+    var scanFor by remember { mutableStateOf<PositionEntry?>(null) }
+    var scanned by remember { mutableStateOf<Pair<PositionEntry, Pair<Double, Double>>?>(null) }
     var termsOk by remember { mutableStateOf(AppSettings.termsAccepted(context)) }
 
     LaunchedEffect(intent) {
@@ -101,6 +103,7 @@ fun AppRoot(
             when (i.action) {
                 NotificationHelper.ACTION_MAP -> go(Screen.Map(listOf(id)))
                 NotificationHelper.ACTION_EDIT -> editing = PositionRepository.get(context, id)
+                NotificationHelper.ACTION_SCAN -> scanFor = PositionRepository.get(context, id)
                 else -> {}
             }
         }
@@ -120,6 +123,7 @@ fun AppRoot(
             onImport = { go(Screen.Import) },
             onOpenMonth = { go(Screen.Month(it)) },
             onOpenSed = { go(Screen.Sed) },
+            onScan = { scanFor = it },
         )
         is Screen.Month -> MonthScreen(
             month = s.month,
@@ -131,6 +135,7 @@ fun AppRoot(
             onEdit = { editing = it },
             onAdd = { addRequest = it },
             onExport = { a, b -> go(Screen.Export(a, b)) },
+            onScan = { scanFor = it },
         )
         is Screen.Map -> {
             val ids = s.ids.orEmpty()
@@ -164,6 +169,20 @@ fun AppRoot(
                 termsOk = true
                 onTermsAccepted()
             }
+        )
+    }
+
+    scanFor?.let { e ->
+        ScanPositionDialog(
+            onDismiss = { scanFor = null },
+            onFound = { lat, lon -> scanFor = null; scanned = e to (lat to lon) }
+        )
+    }
+    scanned?.let { (e, p) ->
+        // check what was read, then save (confirms the position)
+        EntryEditDialog(
+            initial = e, overrideLat = p.first, overrideLon = p.second,
+            onDismiss = { scanned = null }, onSaved = { scanned = null }
         )
     }
 

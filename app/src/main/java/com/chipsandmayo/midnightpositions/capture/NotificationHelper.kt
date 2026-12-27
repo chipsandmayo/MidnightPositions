@@ -32,6 +32,7 @@ object NotificationHelper {
     const val ACTION_OPEN = "com.chipsandmayo.midnightpositions.OPEN"
     const val ACTION_MAP = "com.chipsandmayo.midnightpositions.MAP"
     const val ACTION_EDIT = "com.chipsandmayo.midnightpositions.EDIT"
+    const val ACTION_SCAN = "com.chipsandmayo.midnightpositions.SCAN"
     const val EXTRA_ID = "entry_id"
 
     fun createChannels(ctx: Context) {
@@ -103,7 +104,10 @@ object NotificationHelper {
         val b = NotificationCompat.Builder(ctx, CH_POSITIONS)
             .setSmallIcon(R.drawable.ic_stat_position)
             .setContentTitle(title)
-            .setContentText(if (e.hasPosition) "${Coords.both(e.latitude, e.longitude)} · ${e.locationLabel}" else "Tap to enter it manually")
+            .setContentText(
+                if (e.hasPosition) "${Coords.both(e.latitude, e.longitude)} · ${e.locationLabel}"
+                else "Enter it, read it from a photo, or delete it"
+            )
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -111,11 +115,24 @@ object NotificationHelper {
             .setOngoing(true)
             .setContentIntent(activityIntent(ctx, ACTION_OPEN, e.id, base + 2))
 
+        val delete = PendingIntent.getBroadcast(
+            ctx, base + 5,
+            Intent(ctx, ActionReceiver::class.java).apply {
+                action = ActionReceiver.ACTION_DELETE
+                data = Uri.parse("midnight://delete/${e.id}")
+                putExtra(EXTRA_ID, e.id)
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        // Android shows up to three buttons; tapping the notification opens the app with every option.
         if (e.hasPosition) {
             b.addAction(0, "Confirm", confirm)
             b.addAction(0, "Check map", activityIntent(ctx, ACTION_MAP, e.id, base + 3))
+        } else {
+            b.addAction(0, "Enter manually", activityIntent(ctx, ACTION_EDIT, e.id, base + 4))
+            b.addAction(0, "Camera / image", activityIntent(ctx, ACTION_SCAN, e.id, base + 6))
         }
-        b.addAction(0, if (e.hasPosition) "Edit" else "Enter manually", activityIntent(ctx, ACTION_EDIT, e.id, base + 4))
+        b.addAction(0, "Delete", delete)
 
         try {
             NotificationManagerCompat.from(ctx).notify(base, b.build())
