@@ -70,6 +70,9 @@ import com.chipsandmayo.midnightpositions.pdf.SedPdf
 import com.chipsandmayo.midnightpositions.sed.PastTrip
 import com.chipsandmayo.midnightpositions.sed.SedCalculator
 import com.chipsandmayo.midnightpositions.sed.SedAdvice
+import com.chipsandmayo.midnightpositions.sed.SedText
+import com.chipsandmayo.midnightpositions.sed.ChainEnd
+import com.chipsandmayo.midnightpositions.sed.forAway
 import com.chipsandmayo.midnightpositions.sed.HomeAdvice
 import com.chipsandmayo.midnightpositions.sed.SedData
 import com.chipsandmayo.midnightpositions.sed.SedResult
@@ -173,8 +176,10 @@ fun SedScreen(entries: List<PositionEntry>, onBack: () -> Unit, onImportHs205: (
             }
             val r = sed.result
             pdfStatus?.let { item { Text(it) } }
+            item { PeriodEndedCard(r) }
             item { Column { ChainCard(r) } }
             item { PeriodsCard(r) }
+            item { HistoryCard(r) }
             item { TaxYearsCard(r) }
             item {
                 SourcesCard(
@@ -313,6 +318,8 @@ private fun ChainCard(r: SedResult) {
                     color = red
                 )
                 c.reaches365On?.let { Text("Reaches 365 days on ${fmt(it)} if you stay abroad until then.") }
+                HorizontalDivider()
+                PlannedReturnSection(c, r.end)
             } else if (c.homeSince != null) {
                 val a = SedAdvice.forHome(c, r.end)
                 Text("In the UK since ${fmt(c.homeSince)}: day ${c.currentVisitDays} of max 183")
@@ -339,6 +346,120 @@ private fun ChainCard(r: SedResult) {
     if (!r.chainBrokenBy183 && c != null && advice != null && (advice.warnHalf || advice.warnVisit)) {
         Spacer(Modifier.height(12.dp))
         LeaveWarningCard(c, advice)
+    }
+}
+
+/** Stays on screen after a period ends, until dismissed. */
+@Composable
+private fun PeriodEndedCard(r: SedResult) {
+    val ctx = LocalContext.current
+    val e = remember(r) { SedText.latestEnded(r, LocalDate.now(), 120) } ?: return
+    var dismissed by remember(e.key) { mutableStateOf(e.key in SedStore.dismissedEnds(ctx)) }
+    if (dismissed) return
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        val fg = MaterialTheme.colorScheme.onErrorContainer
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("⚠ " + SedText.endedTitle(e), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fg)
+            Text(SedText.endedText(e), color = fg)
+            Text(
+                "This is about the days test only. It doesn't decide your claim. Earlier periods that reached 365 days still count.",
+                style = MaterialTheme.typography.bodySmall, color = fg
+            )
+            TextButton(onClick = { SedStore.addDismissedEnd(ctx, e.key); dismissed = true }) { Text("Got it", color = fg) }
+        }
+    }
+}
+
+/** Every period so far and how it ended. */
+@Composable
+private fun HistoryCard(r: SedResult) {
+    if (r.history.isEmpty()) return
+    val green = zoneColor(com.chipsandmayo.midnightpositions.location.CountryLocator.UkZone(false, null))!!
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionTitle("Period history")
+            r.history.asReversed().forEach { h ->
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${fmt(h.start)} – ${if (h.end == ChainEnd.RUNNING) "now" else fmt(h.lastReturn.minusDays(1))}",
+                            fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
+                        )
+                        if (h.eligible) Text("✓ eligible", color = green, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Text(
+                        "${SedText.days(h.countedDays)} counted · ${SedText.endReason(h)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (h.end == ChainEnd.RUNNING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** While abroad: enter the planned date home to find out in time if the trip is too short. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlannedReturnSection(c: com.chipsandmayo.midnightpositions.sed.ChainStatus, end: LocalDate) {
+    val ctx = LocalContext.current
+    val green = zoneColor(com.chipsandmayo.midnightpositions.location.CountryLocator.UkZone(false, null))!!
+    val red = zoneColor(com.chipsandmayo.midnightpositions.location.CountryLocator.UkZone(true, null))!!
+    var planned by remember { mutableStateOf(SedStore.plannedReturn(ctx)?.takeIf { it.isAfter(end) }) }
+    var pick by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            planned?.let { "Planned date home: ${fmt(it)}" } ?: "Planned date home: not set",
+            modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium
+        )
+        TextButton(onClick = { pick = true }) { Text(if (planned == null) "Set" else "Change") }
+        if (planned != null) TextButton(onClick = { planned = null; SedStore.setPlannedReturn(ctx, null) }) { Text("Clear") }
+    }
+    val a = SedAdvice.forAway(c, end, planned)
+    when {
+        planned == null -> Text(
+            "Add the date you expect to be back in the UK and the app will warn you if this trip is too short to keep your period.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        a != null && a.shortfall > 0 -> {
+            Text(
+                "⚠ If you go home on ${fmt(a.plannedReturn)}, this trip is ${SedText.days(a.shortfall)} too short. Your UK days would be more than half and this period would end.",
+                color = red, fontWeight = FontWeight.SemiBold
+            )
+            Text("Go home on ${fmt(a.earliestSafeReturn)} or later to keep it.", color = red)
+        }
+        a != null -> Text(
+            "✓ Going home on ${fmt(a.plannedReturn)} keeps this period on track: ${a.countedAtReturn} of 365 days counted by then" +
+                if (a.reachesTarget) ", which makes it an eligible period." else ".",
+            color = green
+        )
+    }
+    if (pick) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = (planned ?: end.plusDays(14)).toMillis()
+        )
+        DatePickerDialog(
+            onDismissRequest = { pick = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        val d = it.toDate()
+                        planned = d; SedStore.setPlannedReturn(ctx, d)
+                    }
+                    pick = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { pick = false }) { Text("Cancel") } }
+        ) {
+            Column {
+                Text(
+                    "The first day you'll be back in the UK (your first midnight in the UK).",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
+                )
+                DatePicker(state = state)
+            }
+        }
     }
 }
 

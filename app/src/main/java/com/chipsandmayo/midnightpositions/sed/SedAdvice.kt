@@ -54,3 +54,24 @@ object SedAdvice {
         )
     }
 }
+
+/** While abroad, with a planned date home: will this trip be long enough? */
+data class AwayAdvice(
+    val plannedReturn: LocalDate,
+    /** days the trip would be too short for the half-day test (0 = fine) */
+    val shortfall: Int,
+    /** go home on this date or later to pass the half-day test */
+    val earliestSafeReturn: LocalDate,
+    /** days counted towards 365 when you get home on the planned date */
+    val countedAtReturn: Int,
+) {
+    val reachesTarget: Boolean get() = countedAtReturn >= SedCalculator.TARGET
+}
+
+fun SedAdvice.forAway(c: ChainStatus, end: LocalDate, planned: LocalDate?): AwayAdvice? {
+    if (!c.awayNow || planned == null || !planned.isAfter(end)) return null
+    val stillToCome = (ChronoUnit.DAYS.between(end, planned) - 1).toInt().coerceAtLeast(0)
+    val absentAtReturn = c.absentDays + stillToCome
+    val shortfall = maxOf(0, c.ukDays - absentAtReturn)
+    return AwayAdvice(planned, shortfall, planned.plusDays(shortfall.toLong()), c.totalDays + stillToCome)
+}

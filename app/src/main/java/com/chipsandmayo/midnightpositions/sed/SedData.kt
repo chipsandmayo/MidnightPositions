@@ -35,6 +35,16 @@ object SedStore {
 
     fun clear(c: Context) = prefs(c).edit().clear().apply()
 
+    /** planned date home (first day back in the UK) for the current trip */
+    fun plannedReturn(c: Context): LocalDate? = prefs(c).getString("planned_return", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    fun setPlannedReturn(c: Context, d: LocalDate?) = prefs(c).edit().putString("planned_return", d?.toString()).apply()
+
+    /** period endings already notified / dismissed on screen (ChainRecord.key) */
+    fun notifiedEnds(c: Context): Set<String> = prefs(c).getStringSet("notified_ends", emptySet()) ?: emptySet()
+    fun addNotifiedEnd(c: Context, key: String) = prefs(c).edit().putStringSet("notified_ends", notifiedEnds(c) + key).apply()
+    fun dismissedEnds(c: Context): Set<String> = prefs(c).getStringSet("dismissed_ends", emptySet()) ?: emptySet()
+    fun addDismissedEnd(c: Context, key: String) = prefs(c).edit().putStringSet("dismissed_ends", dismissedEnds(c) + key).apply()
+
     /** daily "time to leave the UK" notifications */
     fun reminders(c: Context): Boolean = prefs(c).getBoolean("reminders", true)
     fun setReminders(c: Context, v: Boolean) = prefs(c).edit().putBoolean("reminders", v).apply()

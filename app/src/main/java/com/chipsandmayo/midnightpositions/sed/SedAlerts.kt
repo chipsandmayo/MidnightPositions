@@ -24,13 +24,38 @@ object SedAlerts {
     fun check(ctx: Context, today: LocalDate = LocalDate.now()) {
         val start = SedStore.start(ctx) ?: return
         if (!SedStore.reminders(ctx)) return
-        if (SedStore.lastAlert(ctx) == today) return
         val input = SedData.build(ctx, PositionRepository.all(ctx), SedStore.pastTrips(ctx))
         val end = SedData.endDate(input, today)
         val r = SedCalculator.compute(input.status, start, end, SedStore.unknownAsUk(ctx))
-        val c = r.chain ?: return
-        val a = SedAdvice.forHome(c, end, today) ?: return
 
+        // 1. a period has just ended: tell once
+        SedText.latestEnded(r, today, 14)?.let { e ->
+            if (e.key !in SedStore.notifiedEnds(ctx)) {
+                NotificationHelper.showSedWarning(ctx, SedText.endedTitle(e), SedText.endedText(e), id = NotificationHelper.SED_NOTIFICATION_ID + 1)
+                SedStore.addNotifiedEnd(ctx, e.key)
+            }
+        }
+
+        if (SedStore.lastAlert(ctx) == today) return
+        val c = r.chain ?: return
+
+        // 2. abroad, with a planned date home that's too early
+        SedAdvice.forAway(c, end, SedStore.plannedReturn(ctx))?.let { a ->
+            val daysToGo = java.time.temporal.ChronoUnit.DAYS.between(today, a.plannedReturn)
+            if (a.shortfall > 0 && daysToGo in 0..7) {
+                NotificationHelper.showSedWarning(
+                    ctx,
+                    "Trip ${days(a.shortfall)} too short for your tax days",
+                    "If you go home on ${SedText.d(a.plannedReturn)}, your UK days will be more than half and your period will end. " +
+                        "Go home on ${SedText.d(a.earliestSafeReturn)} or later to keep it."
+                )
+                SedStore.setLastAlert(ctx, today)
+            }
+            return
+        }
+
+        // 3. at home: time to leave
+        val a = SedAdvice.forHome(c, end, today) ?: return
         val (title, text) = when {
             a.warnVisit && a.visitCountdown <= a.halfCountdown || a.warnVisit && a.balance < 0 ->
                 (if (a.visitCountdown == 0) "Leave the UK today (183-day limit)" else "Leave the UK within ${days(a.visitCountdown)} (183-day limit)") to

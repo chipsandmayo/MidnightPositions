@@ -79,6 +79,18 @@ object SedPdf {
         }
         w.y += 8f
 
+        // Period history
+        if (r.history.isNotEmpty()) {
+            w.text("Period history", paint(11f, true))
+            r.history.forEach { h ->
+                val endTxt = if (h.end == com.chipsandmayo.midnightpositions.sed.ChainEnd.RUNNING) "running" else d(h.lastReturn.minusDays(1))
+                val line = "${d(h.start)} – $endTxt   ${h.countedDays} days   " +
+                    com.chipsandmayo.midnightpositions.sed.SedText.endReason(h) + if (h.eligible) "   (eligible)" else ""
+                w.text(line, if (h.eligible) paint(9.5f, true, green) else body)
+            }
+            w.y += 8f
+        }
+
         // Tax years
         w.text("By tax year", paint(11f, true))
         val tyCols = floatArrayOf(M, M + 80f, M + 160f, M + 230f, M + 330f, M + 430f)

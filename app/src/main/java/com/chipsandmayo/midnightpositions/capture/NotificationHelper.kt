@@ -140,12 +140,12 @@ object NotificationHelper {
         }
     }
 
-    fun showSedWarning(ctx: Context, title: String, text: String) {
+    fun showSedWarning(ctx: Context, title: String, text: String, id: Int = SED_NOTIFICATION_ID) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val open = PendingIntent.getActivity(
-            ctx, SED_NOTIFICATION_ID,
+            ctx, id,
             Intent(ctx, MainActivity::class.java).apply {
                 action = ACTION_SED
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -163,7 +163,7 @@ object NotificationHelper {
             .setContentIntent(open)
             .build()
         try {
-            NotificationManagerCompat.from(ctx).notify(SED_NOTIFICATION_ID, n)
+            NotificationManagerCompat.from(ctx).notify(id, n)
         } catch (_: SecurityException) {
         }
     }

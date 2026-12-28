@@ -87,6 +87,7 @@ import com.chipsandmayo.midnightpositions.data.Fmt
 import com.chipsandmayo.midnightpositions.data.PositionEntry
 import com.chipsandmayo.midnightpositions.data.PositionRepository
 import com.chipsandmayo.midnightpositions.location.CountryLocator
+import com.chipsandmayo.midnightpositions.sed.forAway
 import com.chipsandmayo.midnightpositions.location.PositionCapture
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -308,6 +309,22 @@ private fun SedSummaryCard(entries: List<PositionEntry>, onClick: () -> Unit) {
                             " · half-day balance ${if (balance >= 0) "+" else ""}$balance",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    val ended = com.chipsandmayo.midnightpositions.sed.SedText.latestEnded(sed.result, java.time.LocalDate.now(), 120)
+                        ?.takeIf { it.key !in com.chipsandmayo.midnightpositions.sed.SedStore.dismissedEnds(ctx) }
+                    if (ended != null) Text(
+                        "⚠ A tax-days period ended on ${com.chipsandmayo.midnightpositions.sed.SedText.d(ended.endedOn!!)}. Tap for details.",
+                        color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)
+                    )
+                    com.chipsandmayo.midnightpositions.sed.SedAdvice.forAway(
+                        c, sed.result.end, com.chipsandmayo.midnightpositions.sed.SedStore.plannedReturn(ctx)
+                    )?.takeIf { it.shortfall > 0 }?.let { aw ->
+                        Text(
+                            "⚠ Trip ${aw.shortfall} day(s) too short if you go home on ${com.chipsandmayo.midnightpositions.sed.SedText.d(aw.plannedReturn)}. Tap for details.",
+                            color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                     val a = com.chipsandmayo.midnightpositions.sed.SedAdvice.forHome(c, sed.result.end)
                     if (a != null && (a.warnHalf || a.warnVisit)) {
                         val n = if (a.warnVisit && a.visitCountdown < a.halfCountdown) a.visitCountdown else a.halfCountdown

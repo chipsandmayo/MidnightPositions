@@ -61,6 +61,26 @@ data class TaxYearSummary(
     val lastDay: LocalDate get() = LocalDate.of(startYear + 1, 4, 5)
 }
 
+/** Why a run of trips (a "period") stopped counting. */
+enum class ChainEnd { RUNNING, HALF_DAY, OVER_183 }
+
+/**
+ * One period in the history: trips joined under HMRC's rules from [start] until the last return
+ * to the UK at [lastReturn]. [endedOn] is the day it was known to have ended.
+ */
+data class ChainRecord(
+    val start: LocalDate,
+    val lastReturn: LocalDate,
+    val countedDays: Int,
+    val end: ChainEnd,
+    val endedOn: LocalDate?,
+    /** where counting continues after a half-day failure (a later trip), if any */
+    val nextStart: LocalDate?,
+) {
+    val eligible: Boolean get() = countedDays >= SedCalculator.TARGET
+    val key: String get() = "$start|$lastReturn|$end"
+}
+
 data class SedResult(
     val start: LocalDate,
     val end: LocalDate,
@@ -73,6 +93,7 @@ data class SedResult(
     val ukDays: Int,
     val unknownDays: Int,
     val taxYears: List<TaxYearSummary>,
+    val history: List<ChainRecord> = emptyList(),
 )
 
 /**
@@ -215,12 +236,50 @@ object SedCalculator {
         }
         val taxYears = byYear.map { (y, a) -> TaxYearSummary(y, a[0], a[1], a[2], a[3], a[4]) }
 
+        // 8. history of periods and how each one ended
+        val history = ArrayList<ChainRecord>()
+        tables.forEachIndexed { ti, table ->
+            val isLastTable = ti == tables.lastIndex
+            var s = 0
+            while (s < table.size) {
+                var total = 0; var uk = 0; var failAt = -1
+                total += table[s].days
+                for (k in s + 1 until table.size) {
+                    val g = gap(table[k - 1], table[k]); uk += g; total += g
+                    total += table[k].days
+                    if (uk > total / 2.0 && !table[k].ongoing) { failAt = k; break }
+                }
+                if (failAt == -1) {
+                    val last = table.last()
+                    val counted = totalOf(table, s, table.lastIndex).let { if (last.ongoing) ChronoUnit.DAYS.between(table[s].leave, end.plusDays(1)).toInt() else it }
+                    val (how, endedOn) = when {
+                        !isLastTable -> ChainEnd.OVER_183 to last.ret.plusDays(MAX_VISIT.toLong())
+                        brokenBy183 -> ChainEnd.OVER_183 to last.ret.plusDays(MAX_VISIT.toLong())
+                        else -> ChainEnd.RUNNING to null
+                    }
+                    history.add(ChainRecord(table[s].leave, if (last.ongoing) end.plusDays(1) else last.ret, counted, how, endedOn, null))
+                    break
+                }
+                // half-day test failed at the end of trip `failAt`: the period ends before that visit
+                var next = failAt
+                for (c in s + 1..failAt) if (okUpTo(table, c, failAt)) { next = c; break }
+                history.add(
+                    ChainRecord(
+                        table[s].leave, table[failAt - 1].ret, totalOf(table, s, failAt - 1),
+                        ChainEnd.HALF_DAY, table[failAt].ret, table[next].leave
+                    )
+                )
+                s = next
+            }
+        }
+
         return SedResult(
             start, end, trips, rows, periods, chain, brokenBy183,
             absentDays = resolved.count { it.second == DayStatus.ABSENT },
             ukDays = resolved.count { it.second != DayStatus.ABSENT },
             unknownDays = days.count { it.second == DayStatus.UNKNOWN },
             taxYears = taxYears,
+            history = history,
         )
     }
 
@@ -236,6 +295,17 @@ object SedCalculator {
     }
 
     /** true if every completed half test from trip [s] to the end of [table] passes */
+    /** true if every completed half test from trip [s] up to trip [e] passes */
+    private fun okUpTo(table: List<Trip>, s: Int, e: Int): Boolean {
+        var total = 0; var uk = 0
+        for (k in s..e) {
+            if (k > s) { val g = gap(table[k - 1], table[k]); uk += g; total += g }
+            total += table[k].days
+            if (k > s && uk > total / 2.0 && !table[k].ongoing) return false
+        }
+        return true
+    }
+
     private fun chainOk(table: List<Trip>, s: Int): Boolean {
         var total = 0; var uk = 0
         for (k in s until table.size) {
